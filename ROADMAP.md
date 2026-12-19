@@ -109,13 +109,9 @@ Scoring flow: open the movie, generate scene cut markers, read them as hit point
 
 Plugins on this machine: Channel EQ, Compressor, ChromaVerb, Tape Delay, Chorus, Overdrive, Pro-L 2, Raum, ShaperBox 3, CLA-2A, CLA Effects, OneKnob Pumper, Xvox Pro.
 
-## G. Export & delivery
+## G. Local export
 
 `File > Bounce > Project or Section…` — readable dialog with **Uncompressed, MP3, M4A checkboxes that can be ticked together**, so WAV and MP3 come from one pass. Plus File Type, Bit Depth, Sample Rate, Add to Project. Cancel/OK.
-
-Google Drive is connected and verified against the real account.
-
-**Target chain — "open the project, export mp3 and wav, upload both to Drive":** open → bounce dialog (tick both formats) → save panel (`Cmd+Shift+G`, type path) → wait for completion → verify files on disk → upload → return links. Every step reachable; the chain itself is ⬜ and is the highest-value build.
 
 ## H. Genre templates
 
@@ -151,7 +147,7 @@ Google Drive is connected and verified against the real account.
 
 ## Build order
 
-1. **Export chain** — bounce, save panel, completion detection, Drive upload. Named use case, every piece proven.
+1. **Export chain** — bounce, save panel, completion detection. Named use case, every piece proven.
 2. **Plugin engine** — insert by name, read/write params in real units, presets, bypass.
 3. **Audio-engineer loop** — export stems, analyse, compute gain and pan, apply, re-verify. Depends on 1 and 2.
 4. **Composing engine** — chord/melody theory → record to region. Foundation proven.

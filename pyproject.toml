@@ -20,7 +20,7 @@ classifiers = [
     "Topic :: Multimedia :: Sound/Audio :: Editors",
 ]
 dependencies = [
-    "mcp[cli]>=2.1.1",
+    "mcp>=2.1.1",
     "mido>=1.3.3",
     "numpy>=2.5.2",
     "pyobjc-framework-applicationservices>=12.2.2; sys_platform == 'darwin'",
@@ -33,8 +33,7 @@ dependencies = [
 ]
 
 [project.urls]
-Homepage = "https://rosasynthesiz.com/products/logic-pro-mcp"
-Repository = "https://github.com/rosasynthesiz/logic-pro-mcp"
+Repository = "https://github.com/eunjjang3/logic-pro-mcp"
 
 [project.optional-dependencies]
 # voiced's ASR stack. Kept out of the hard dependency list on purpose: the core MCP server has no
@@ -47,7 +46,7 @@ voice = [
 [project.scripts]
 logic-pro-mcp = "logic_mcp.server:main"
 logic-pro-mcp-doctor = "logic_mcp.doctor:main"
-logic-mcp = "logic_mcp.server:main"               # aliases: existing `claude mcp add` entries keep working
+logic-mcp = "logic_mcp.server:main"
 logic-mcp-doctor = "logic_mcp.doctor:main"
 logicpadd = "logic_mcp.gesture.padd:main"
 gestured = "logic_mcp.gesture.gestured:main"

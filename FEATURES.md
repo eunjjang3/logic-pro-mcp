@@ -64,7 +64,7 @@ Status: ✅ confirmed with readback · 🟡 works, readback partial/uncertain ·
 
 ## Session 2026-09-03 (later) — probe results
 
-Proven live, not yet wrapped as tools (see ROADMAP.md for the plan):
+Proven live, not yet wrapped as tools:
 
 | Area | Finding |
 |---|---|
@@ -184,7 +184,7 @@ verifies; `click_select_track()` builds on it and confirms the selection is exac
 any write. Colouring 110 tracks: 92 first pass, 12 on retry, remainder swept by a verify pass that skips rows
 already correct.
 
-## 2026-09-09 — test suite, dialogue detector, end-user delivery, missing resources
+## 2026-09-09 — test suite, dialogue detector, missing resources
 
 ### Test suite (new — there were none)
 `uv run pytest`, 157+ tests, all running with **Logic closed and no Accessibility grant**. That constraint is
@@ -226,13 +226,6 @@ Baseline on the real material (episode 03 bounce + three instrumental-only files
 
   Bias is deliberately toward recall: a spurious marker is one click to delete, a missing one is a missed
   line. Thresholds come from four files — thin. Re-measure before tightening.
-
-### Delivery now uses the end user's own account
-No credentials and no default remote ship with the server. The remote comes from the argument, then
-`$LOGIC_MCP_REMOTE`, then the single configured remote; with several configured and none pinned it **refuses
-rather than guessing** — picking wrong uploads unreleased audio to the wrong account, and that is not
-undoable. `logic_deliver(action="setup")` returns the commands for the user to run themselves; the sign-in
-happens in their browser under their own account and this process never sees a token.
 
 ### New resources
 | Resource | Notes |
@@ -286,7 +279,6 @@ Phases 0-3 and 5 of `GESTURE_VOICE_PLAN.md`, built on the existing channels. Ful
 | axes | scrub (MCU jog), EQ two-hand | – | ⬜ address map known, not wired |
 | regions | `LiveDrag` + trim one edge, verified by re-reading BOTH edges, auto-⌘Z if the body moved | AX + HID | 🟡 untested against live Logic |
 | hud | always-on-top NSPanel fed from Logic's own echo | Cocoa | ✅ |
-| phase 4 | model fallback as an out-of-band subprocess seam with a hard timeout | – | 🟡 seam only |
 | phase 6 | Genki Wave / Leap 2 / Mudra | – | ⬜ no hardware |
 
 ### Defects the integration found (all fixed)
@@ -338,19 +330,14 @@ to walking `ps`, which has no such memory.
 | OSC echo cache accepted datagrams from any LAN host, so anyone on the Wi-Fi could forge a `confirmed` | `LogicPad._ingest` drops anything not from our own address or loopback; counted in `rejected` | `test_feedback_from_another_host_is_rejected_not_cached` |
 | `midi.bank_offset` returned the first offset whose window matched and checked only as many LCD cells as the window had — short tails matched full LCDs, repeated names picked the first block, and a write then hit the wrong track | all eight cells must agree (blank cell ⇔ no track) and the answer must be unique; otherwise None and the caller falls back to AX | `tests/test_midi_bank.py` — the eval's three wrong answers, plus repeated names |
 
-Also: MIT `LICENSE`, `[project.urls]`, author email removed, `Sessions/` ignored, private project names scrubbed from code,
-fixtures and tests. `HANDOVER.md` stays out of the public copy. Public home: `github.com/rosasynthesiz/logic-mcp`,
-published as a single-commit snapshot — the full history stays in the private repo.
-
 ## 2026-10-06 — the unverified items, tested live
 
 | Item | Result |
 |---|---|
 | whisper.cpp voice backend | ✅ `say` → 16 kHz wav → `whisper-cli` (ggml-base.en) → grammar: "volume on audio fifteen" → `volume / audio 15`, "mute the drums" → `mute / drums`, "select track four" → `select / 4`. 3/3 |
 | sustain-pedal trigger | ✅ virtual CoreMIDI source "FakePedal": CC64 = 127 / 0 / 100 / 30 → open / close / open / close (threshold 64) |
-| phase-4 model fallback seam | ✅ an unparseable line with `--model CMD` → the command's JSON → `armed`; the same line without `--model` → `unparsed` |
 | region trim against live Logic | ✅ 1-bar MIDI region: asked −30 px got −24 (Smart snap, one beat), −48 → −48, +48 → +48; the untouched edge checked each time; ⌘Z restored the width each time |
-| real camera → real fader | ✅ `handd` launched from Terminal.app (the camera grant follows the launching app; a shell under Claude is denied). Ride 1: Drums −3.5 dB → −∞, release **held**. Ride 2, read from Logic's echo: 0.579 → 0.479 → 0.379 → … → 0.022 in 0.7 s — the catch takeover's fixed step, never a jump — held until the FROZEN timeout. Both rides went down only: the hand was below the fader at engage |
+| real camera → real fader | ✅ `handd` launched from Terminal.app (the camera grant follows the launching app). Ride 1: Drums −3.5 dB → −∞, release **held**. Ride 2, read from Logic's echo: 0.579 → 0.479 → 0.379 → … → 0.022 in 0.7 s — the catch takeover's fixed step, never a jump — held until the FROZEN timeout. Both rides went down only: the hand was below the fader at engage |
 | scrub, EQ on two hands | ⬜ nothing wired, nothing to test |
 
 ### Defects found

@@ -9,7 +9,7 @@ os.environ['LOGIC_MCP_INSPECT_ONLY'] = '1'
 from mcp import ClientSession, StdioServerParameters, stdio_client
 from logic_mcp import server
 
-assert not any(n in sys.modules for n in ('AppKit', 'Quartz', 'ApplicationServices', 'logic_mcp.channels.midi', 'logic_mcp.upload'))
+assert not any(n in sys.modules for n in ('AppKit', 'Quartz', 'ApplicationServices', 'logic_mcp.channels.midi'))
 
 
 def value(schema):
@@ -28,7 +28,11 @@ async def check():
             assert 'SCHEMA INSPECTION ONLY' in init.instructions
             tools = (await session.list_tools()).tools
             resources = (await session.list_resources()).resources
-            assert len(tools) == 12 and len(resources) == 7
+            assert {tool.name for tool in tools} == {
+                "logic_system", "logic_transport", "logic_tracks", "logic_midi", "logic_project",
+                "logic_offline", "logic_keys", "logic_export", "logic_plugins", "logic_level", "logic_osc",
+            }
+            assert len(tools) == 11 and len(resources) == 7
             for tool in tools:
                 schema = tool.input_schema
                 args = {key: value(schema['properties'][key]) for key in schema.get('required', [])}
@@ -42,7 +46,7 @@ async def check():
                     assert 'Inspection-only mode' in str(exc), exc
                 else:
                     raise AssertionError(f'Resource unexpectedly succeeded: {resource.uri}')
-    print('PASS: stdio discovery, 12 blocked tools, 7 blocked resources, no native/backend imports')
+    print('PASS: stdio discovery, 11 blocked tools, 7 blocked resources, no native/backend imports')
 
 
 asyncio.run(check())

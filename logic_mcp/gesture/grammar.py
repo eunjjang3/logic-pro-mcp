@@ -334,7 +334,7 @@ def _parse_inner(text: str) -> P.Intent | None:
             return None
         num_phrase, unit = _strip_unit(rest, _DB_UNITS)
         if unit is None:
-            return None   # "strings down two" with no unit — ambiguous, let the model ask what "two" means
+            return None   # "strings down two" with no unit — ambiguous without a unit
         magnitude = spoken_number(num_phrase)
         if magnitude is None:
             return None

@@ -153,5 +153,3 @@ Drop `--dry-run` when you trust it.
 - **Scrub** — routed to MCU jog rather than OSC; the rate limiting is not tuned.
 - **Wearables** (Genki Wave ring, Leap Motion 2, Mudra EMG) — the source seam exists
   (`sources/`, one UDP contract) but nobody has the hardware yet.
-- **Phase 4 model fallback** ships as a subprocess seam (`gestured --model CMD`), out-of-band on its own
-  thread with a hard timeout so a slow answer can never stall the hand. No model is wired to it yet.

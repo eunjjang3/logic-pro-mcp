@@ -1,11 +1,10 @@
 # Logic Pro MCP
 
-An MCP server that lets AI agents (Claude Code, Claude Desktop, Hermes, Cursor, any MCP client) drive **Logic Pro**
-on macOS — transport, tracks, mixer, plug-ins, bounce, delivery — with every result read back from Logic, plus
-hands-and-voice control of the faders. Works with both the desktop purchase and the **Creator Studio** subscription
-build (`com.apple.mobilelogic`). Package name `logic-pro-mcp`; the Python module is `logic_mcp`.
+Local MCP tools for Logic Pro on macOS. This fork supports the desktop and Creator Studio builds.
 
-**Website:** [rosasynthesiz.com/products/logic-pro-mcp](https://rosasynthesiz.com/products/logic-pro-mcp): what it does, all 12 tools and setup.
+For work while another app has focus, use the [background server](docs/background.md).
+The full server can raise Logic windows and send input. The background server only exposes
+a snapshot and two narrowly scoped control tools.
 
 *Not affiliated with or endorsed by Apple. Logic Pro is a trademark of Apple Inc.*
 
@@ -23,74 +22,33 @@ Apple ships no API, so this talks to Logic the way hardware does:
 Zero manual setup in Logic: Logic auto-scans new MIDI ports with Mackie Control device queries, we answer the
 handshake, and Logic installs the surface itself. Endpoints carry fixed CoreMIDI unique IDs so the binding survives restarts.
 
-## Install
-Requires a local Mac with Logic Pro. Linux containers, including Glama's hosted
-Docker build environment, cannot run the CoreMIDI, Accessibility, and PyObjC
-integrations. The Glama directory listing is for discovery; it is not a hosted
-Logic Pro service. Use the local doctor command below to check your Mac's setup.
+## Setup
 
-### Directory inspection (Linux/CI)
+Install Python 3.12 and uv on the Mac running Logic. Give the host Accessibility access.
+The full server also uses Automation for System Events.
 
-`LOGIC_MCP_INSPECT_ONLY=1 uv run logic-pro-mcp` exposes the same tool and resource
-schemas without importing any DAW backends. **Every tool call and resource read
-returns an explicit error** in this mode, including health checks. It does not
-simulate a connected Mac or provide remote control. Never enable this variable
-in your normal Logic Pro client configuration.
-
-For Glama, use Python 3.12, build step `uv sync --frozen --no-dev`, and command:
-
-```json
-["mcp-proxy", "--", "env", "LOGIC_MCP_INSPECT_ONLY=1", "uv", "run", "--no-sync", "logic-pro-mcp"]
+```sh
+uv sync --frozen
+# Choose one command for the stdio client, using an absolute path.
+uv run --offline --no-sync --directory /path/to/logic-pro-mcp python -m logic_mcp.background
+uv run --offline --no-sync --directory /path/to/logic-pro-mcp logic-pro-mcp
 ```
 
-The explicit environment setting in the command keeps hosted instances in
-inspection mode. `Dockerfile.inspection` provides an equivalent local test image.
-Run `uv run python scripts/check_inspection.py` to verify real stdio discovery and
-that all 12 tools and 7 resources refuse execution. This is schema validation,
-not live Logic Pro validation.
+## Data handling
 
-### Local installation
+- The server reads project details for the connected MCP client. The client controls where it sends its context.
+- Bounces and stems stay on disk. The full server supports OSC over UDP with Bonjour discovery on the local network.
+- The MCP Python package requires the OpenTelemetry API. The servers disable SDK exporters and propagation before importing MCP.
+- Optional camera and voice processes start separately. Speech uses cached Parakeet weights or a local whisper.cpp model. Unmatched speech stays local.
+- Installation may fetch packages. The startup commands above use the installed environment.
 
-```bash
-cd "/path/to/logic-pro-mcp"
-uv sync
-uv run logic-pro-mcp-doctor      # which channels are ready + what to click
-```
-Permissions (System Settings → Privacy & Security): **Accessibility** and **Automation → System Events** for the
-process that runs the server (Claude, Terminal, Hermes…).
+## Schema inspection
 
-### Register
-```bash
-claude mcp add --scope user logic-pro-mcp -- uv run --directory "/path/to/logic-pro-mcp" logic-pro-mcp
-hermes mcp add logic-pro-mcp --command uv --args run --directory "/path/to/logic-pro-mcp" logic-pro-mcp
-```
-(`logic-mcp` and `logic-mcp-doctor` still work as aliases of the two commands.)
+Run `uv run --frozen python scripts/check_inspection.py` to test all 11 full-server tools and
+7 resources under `LOGIC_MCP_INSPECT_ONLY=1`. This mode refuses execution without importing
+macOS backends and is suitable for Linux CI.
 
-## Install as a Claude plugin
-
-In Claude Code, add this repository as a marketplace, then install the plugin:
-
-```
-/plugin marketplace add rosasynthesiz/logic-pro-mcp
-/plugin install logic-pro-mcp@logic-pro-mcp
-```
-
-Or in one line from your terminal:
-
-```bash
-claude plugin install logic-pro-mcp --marketplace rosasynthesiz/logic-pro-mcp
-```
-
-The plugin lives in the `claude-plugin/` folder (a self-contained copy of the server plus the skill). Installing it adds the `logic-pro` MCP server with its 12 tools and 7 resources, plus the `logic-pro-mcp` skill, which teaches Claude the confirmed / uncertain / failed contract and how to use each tool.
-
-- **What runs:** Claude Code starts `claude-plugin/server.py` with `uv run`, using the dependency versions pinned in `claude-plugin/uv.lock`. `uv` downloads those pinned Python packages (prebuilt wheels) from PyPI the first time it runs.
-- **What it needs:** [uv](https://docs.astral.sh/uv/) installed, Python 3.12 already installed (the plugin never downloads a Python), a Mac with Logic Pro (desktop or Creator Studio), and **Accessibility** and **Automation > System Events** permission (System Settings > Privacy & Security) for the app that runs the server. Claude can check the setup through `logic_system`; the standalone doctor command (`uv run logic-pro-mcp-doctor`) is available when you run this repository from a checkout.
-- **What it connects to:** only your own Mac. It controls Logic Pro through OSC, Mackie Control over virtual CoreMIDI ports, Accessibility, key commands and AppleScript, and reads rendered audio files from disk to measure levels. The OSC control surface listens on a local UDP port and is advertised over Bonjour so Logic can find it. The server starts no background service and makes no calls to the internet.
-- **The one exception is delivery:** `logic_deliver` uploads a bounce with `rclone` (which you install yourself) to a remote in the user's own rclone configuration, only when you ask for it. No credentials and no default remote ship with the server, and with several remotes and none pinned it refuses rather than guessing. Nothing else leaves your machine.
-- **What it changes:** the project open in Logic Pro, only when you ask. `logic_offline` edits names inside a saved project file, with Logic closed.
-- **Keeping the copy in sync:** after changing `logic_mcp/`, run `python scripts/sync_claude_plugin.py`. A test fails if the plugin copy drifts.
-
-## Tools
+## Full server tools
 - `logic_system` — health/doctor, permissions, midi_ports, key_map, `ax_dump` / `ax_find` (explore Logic's UI tree)
 - `logic_transport` — play, stop, record, go_to_beginning, rewind, fast_forward, toggle_cycle, toggle_count_in, toggle_metronome, set_tempo, goto, state
 - `logic_tracks` — list (optionally with colors), select, mute, solo, arm, monitor, set_volume (dB), set_pan, set_color / get_color (96-swatch palette: index, name like `dark green`, or hex), palette, create_*, delete, rename
@@ -98,7 +56,6 @@ The plugin lives in the `claude-plugin/` folder (a self-contained copy of the se
 - `logic_plugins` — insert by name, describe/get/set parameters in real units (dB, Hz, %), switches, presets
 - `logic_level` — measure rendered audio (LUFS, true peak, crest, correlation, spectrum) and balance the mix from it
 - `logic_export` — bounce (several formats in one pass), stems, read bounce settings, dismiss stray dialogs
-- `logic_deliver` — upload to cloud storage, or the whole chain: bounce, verify, upload, return share links
 - `logic_project` — launch, activate, quit, open, save, save_as, new, close, undo, redo, info
 - `logic_osc` — control surface: transport, select, mute, solo, volume, pan, bank, channel strip, Channel EQ, plug-in parameters
 - `logic_offline` — rename tracks, folders and mixer groups inside the saved project file, Logic closed
@@ -108,7 +65,7 @@ Resources: `logic://health`, `logic://transport`, `logic://tracks`, `logic://app
 `logic://markers`, `logic://mixer`, `logic://regions`
 
 ## Honest contract
-Every write returns `state: confirmed | uncertain | failed`. Only **confirmed** means the change was read back from Logic.
+Use the returned state and readback together. A confirmed MIDI send alone does not prove a change in Logic.
 Destructive track ops require an explicit index/name and a confirmed selection, or they refuse.
 
 The MCU surface only ever addresses the eight tracks Logic is currently showing on it — its bank buttons do
@@ -137,9 +94,8 @@ logic_mcp/
   audio.py           BS.1770 loudness, true peak, crest, correlation, spectral balance
   leveling.py        stem measurements -> gain and pan moves
   export.py          bounce / stem export, with completion proven on disk
-  upload.py          rclone delivery to cloud storage
 ```
-See `FEATURES.md` for the full matrix and `PLAN.md` for the research behind it.
+See `FEATURES.md` for the full matrix.
 
 ## Gesture and voice control
 
@@ -156,10 +112,6 @@ voiced (Python, mic)    --UDP-->     |                          ^
                                      +--UDP--> hud              +-- logic-mcp
 ```
 
-**The model is never in the gesture loop.** `gestured` writes OSC directly at ~45 ms hand-to-fader; a
-model only appears when the voice grammar misses, and then out-of-band on its own thread with a hard
-timeout so it cannot stall the hand.
-
 `logicpadd` exists because only one process can hold UDP 9000 plus the Bonjour advert, and Logic
 **segfaults** if that advert disappears while it has the device bound. It owns the one surface and
 serves both the MCP server and the gesture daemon. With no daemon running everything falls back to
@@ -175,28 +127,6 @@ gestured --dry-run   # decides everything, sends nothing
 gesture-fakehand     # synthetic hand, no camera needed
 gesture-hud          # always-on-top readout
 ```
-
-## Delivery
-
-`logic_deliver(action="bounce_and_upload", ...)` runs the whole chain and hands back share links:
-
-```
-directory + filename + formats=["wav","mp3"]  ->  bounce (one pass, both formats)
-                                              ->  verify sizes on disk
-                                              ->  rclone copy to remote:folder
-                                              ->  verify remote sizes match, return links
-```
-
-Measured at 68 s for a 9-bar preview of an 8-track project, WAV + MP3, uploaded and linked.
-
-Uploads go through `rclone` rather than a Drive API tool, because bounced audio is large and binary and
-should stream from disk instead of passing through the model's context.
-
-**Uploads go to your own account.** No credentials and no default remote ship with this server. Run
-`logic_deliver(action="setup")` for the exact commands; you run them yourself, and the sign-in happens in
-your browser under your own Google account — nothing is stored here. Pin a remote with `$LOGIC_MCP_REMOTE`
-or pass `remote=`. With several remotes configured and none pinned, delivery refuses rather than guessing
-which account your audio should land in.
 
 ## Plugin control
 
@@ -268,7 +198,7 @@ within about 4 of 127, and that path stays `uncertain` rather than overstating i
 
 ## Mix engine
 
-Plain language in, stock plug-in settings out. The engine is a Python module (`logic_mcp/mix.py`); it is not exposed as an MCP tool yet, so the plugin and the server's 12 tools do not include it. *"cut the mud in the strings"* resolves the STRINGS family
+Plain language in, stock plug-in settings out. The engine is a Python module (`logic_mcp/mix.py`); it is not exposed as an MCP tool. *"cut the mud in the strings"* resolves the STRINGS family
 track, opens or creates its Channel EQ, and drives a recipe of parameter targets with readback.
 
 34 recipes, each carrying synonyms, the plug-in it needs, per-source frequency overrides
@@ -306,11 +236,11 @@ and rejected segments stay in the payload with their reason so a wrong call is a
 
 ```bash
 uv sync --group dev
-uv run pytest              # runs with Logic CLOSED and no Accessibility grant
+uv run pytest -m 'not live'
 uv run pytest -m live      # the few that need the app
 ```
 
 The suite covers the parts that decide what is true: the result envelope, the OSC wire format and its
 measured address quirks, the ProjectData binary layout (against a synthetic file built independently to the
 documented format), dialogue detection, cue WAVs including UTF-8 Tamil labels, loudness maths, recipe
-resolution and which cloud account uploads go to.
+resolution and MCU ownership.

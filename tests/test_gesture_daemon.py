@@ -276,3 +276,16 @@ def test_parse_box_accepts_any_two_corners_and_refuses_junk():
     for bad in ("0.2,0.45,0.8", "0.2,0.45,0.8,1.5", "a,b,c,d"):
         with pytest.raises((argparse.ArgumentTypeError, ValueError)):
             G.parse_box(bad)
+
+
+def test_unknown_speech_stays_local_and_out_of_logs(rig, monkeypatch, capsys):
+    g, pad, _, _, vx, _ = rig
+    g.verbose = True
+    monkeypatch.setattr("logic_mcp.gesture.gestured.grammar", None)
+    phrase = "private example utterance"
+    actions = say(g, vx, phrase, 1.0)
+    assert [(a.kind, a.name) for a in actions] == [("note", "unparsed")]
+    g.execute(actions)
+    assert phrase not in actions[0].reason
+    assert phrase not in capsys.readouterr().err
+    assert not pad.sends and not pad.presses

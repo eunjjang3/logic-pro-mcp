@@ -5,8 +5,7 @@ Two paths into Logic:
   2. MCU emulation — we publish virtual ports; user adds a Mackie Control in Logic > Settings > Control Surfaces
      pointing at them. Then transport/mixer commands work and Logic echoes LED + LCD state back (readback).
 
-Only ONE process on the Mac may publish the MCU ports. Every MCP client (Claude, Hermes, a second Hermes
-over SSH, a doctor run) starts its own server, and each extra copy of the ports reaches Logic without the
+Only ONE process on the Mac may publish the MCU ports. Each MCP client or diagnostic run starts its own server, and each extra copy of the ports reaches Logic without the
 fixed unique IDs (the first owner holds them), so Logic treats it as new hardware and silently installs
 another Mackie Control chained at the next bank offset. Three of them on one port garble the LCD and move
 faders on the wrong tracks. Ownership is an exclusive flock held for the life of the process; a process

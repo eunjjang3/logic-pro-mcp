@@ -24,6 +24,7 @@ from __future__ import annotations
 import abc
 import argparse
 import contextlib
+import os
 import queue
 import shutil
 import signal
@@ -62,13 +63,19 @@ class Transcriber(abc.ABC):
 
 class ParakeetTranscriber(Transcriber):
     """NVIDIA Parakeet via `parakeet-mlx` — the preferred backend on this Mac: MLX runs it on the GPU
-    with no subprocess and no model-management step beyond the first download."""
+    with locally cached weights."""
 
     name = "parakeet-mlx"
 
     def __init__(self, model: str = "mlx-community/parakeet-tdt-0.6b-v2"):
+        # Apply before importing the optional model loader.
+        os.environ["HF_HUB_DISABLE_TELEMETRY"] = "1"
+        os.environ["HF_HUB_OFFLINE"] = "1"
         from parakeet_mlx import from_pretrained    # raises ImportError if the package isn't installed
-        self._model = from_pretrained(model)
+        try:
+            self._model = from_pretrained(model)
+        except OSError as exc:
+            raise FileNotFoundError("Parakeet needs locally cached model weights") from exc
 
     def transcribe(self, samples, sample_rate: int) -> str:
         import numpy as np
@@ -123,6 +130,9 @@ def find_transcriber(prefer: str = "auto", *, model: str = "mlx-community/parake
     if prefer in ("auto", "parakeet"):
         try:
             return ParakeetTranscriber(model=model)
+        except FileNotFoundError as exc:
+            if prefer == "parakeet":
+                raise RuntimeError(str(exc)) from exc
         except ImportError:
             if prefer == "parakeet":
                 raise RuntimeError(
@@ -443,10 +453,10 @@ class Session:
             try:
                 text = self.transcriber.transcribe(samples, SAMPLE_RATE).strip()
             except Exception as e:                          # a bad frame must never kill the daemon
-                print(f"voiced: transcription failed: {e}", file=sys.stderr)
+                print(f"voiced: transcription failed: {type(e).__name__}", file=sys.stderr)
                 text = ""
         self.sender.send(P.Utterance(t=P.now(), text=text, final=final).to_json())
-        print(f"voiced: {'FINAL' if final else '...  '} {text!r}", file=sys.stderr)
+        print("voiced: final" if final else "voiced: interim", file=sys.stderr)
 
 
 def run_dry_run(sender: P.UdpSender) -> None:
@@ -459,7 +469,7 @@ def run_dry_run(sender: P.UdpSender) -> None:
         if not text:
             continue
         sender.send(P.Utterance(t=P.now(), text=text, final=True).to_json())
-        print(f"voiced: FINAL {text!r}", file=sys.stderr)
+        print("voiced: final", file=sys.stderr)
 
 
 def run_live(trigger: Trigger, transcriber: Transcriber, source: AudioSource, port: int) -> None:

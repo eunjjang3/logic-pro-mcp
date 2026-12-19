@@ -2,7 +2,7 @@
 
 Each extra copy of the ports reaches Logic without the fixed unique IDs, so Logic installs another Mackie
 Control chained at the next bank offset. On 2026-11-09 that left three units on one port (offsets 0/8/16)
-after a doctor run and a probe ran beside Hermes' own servers. These tests use fake rtmidi classes: opening
+after a doctor run and a probe ran beside another MCP server. These tests use fake rtmidi classes: opening
 real virtual ports here would put a new device in front of a running Logic and reproduce the bug."""
 from __future__ import annotations
 

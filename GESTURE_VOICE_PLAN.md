@@ -21,11 +21,7 @@ It maps cleanly onto the two things the repo already has:
 | OSC over UDP (`channels/osc.py`) | continuous values, 60/s | one socket, sub-millisecond, Logic echoes back |
 | MCU / AX / keys / HID drag | discrete commands, ~1/s | slower, but each one returns `confirmed` |
 
-And it dictates the hard rule of the whole design:
-
-> **The model is never in the gesture loop.** A fader ride at 60 Hz through an LLM is 1-3 s per sample.
-> The gesture daemon writes OSC directly. The model only ever appears on the voice path, and only when the
-> fast grammar misses.
+Gesture events go directly to OSC. Unrecognised speech stays local.
 
 ## 2. Latency budget (why this is the split)
 
@@ -34,7 +30,6 @@ And it dictates the hard rule of the whole design:
 | Gesture → fader | camera 16 ms + hand pose 8 ms + smoothing 20 ms + OSC <1 ms | **~45 ms** |
 | Gesture → fader (ring/EMG) | BLE 10 ms + map 1 ms + OSC <1 ms | **~12 ms** |
 | Voice → discrete cmd (grammar hit) | speech 400 ms + regex 1 ms + AX/MCU 150 ms | **~550 ms** |
-| Voice → discrete cmd (model fallback) | speech 400 ms + MCP round trip 1-3 s | **~2 s** |
 
 Mixing tolerates ~50 ms on a fader. Playing an instrument does not — so anything performance-critical goes
 on a wearable, not a camera.
@@ -129,7 +124,6 @@ You cannot look at your hands and the screen at once. Two cheap channels:
 | 1 | Vision framework hand pose (small Swift helper) → bus. Clutch + hand height → `/1/volume<N>` | the whole loop, end to end, £0 |
 | 2 | Local ASR daemon + the ~40-command grammar. Pedal push-to-talk | "mute strings", "solo drums", "select track 4" |
 | 3 | Arbiter target lock: voice names, hand values | the actual thesis |
-| 4 | Model fallback through `logic-mcp` for anything the grammar misses | "make the chorus louder than the verse" |
 | 5 | Region trim by hand (AX rect + HID drag) | the feature nobody else has |
 | 6 | Genki Wave and/or Leap 2, same bus, swap the source | performance-grade latency |
 

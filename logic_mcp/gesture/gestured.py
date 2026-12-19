@@ -12,16 +12,12 @@ The loop runs at `--rate` (default 120 Hz, i.e. twice the camera) and does four 
     3. tick the arbiter so stale bindings expire
     4. execute whatever the arbiter handed back, then publish the HUD
 
-No model is involved anywhere in step 1 or 4. The only place a model can appear is the grammar miss in
-step 2, and even there it runs out-of-band in a subprocess so a slow answer cannot stall the hand.
+Unrecognised speech stays in the local control loop.
 """
 from __future__ import annotations
 
 import argparse
-import json
-import subprocess
 import sys
-import threading
 import time
 from dataclasses import dataclass
 
@@ -54,57 +50,9 @@ class Stats:
     started: float = 0.0
 
 
-class ModelFallback:
-    """Phase 4: what happens when the grammar does not recognise an utterance.
-
-    Runs a user-supplied command with the raw text on stdin and expects one Intent JSON object on
-    stdout. It runs on its own thread with a hard timeout, because the whole design rests on the model
-    never being able to stall the hand — a fallback that blocks the loop would undo that in one line.
-    """
-
-    def __init__(self, cmd: str | None, timeout: float = 8.0):
-        self.cmd = cmd
-        self.timeout = timeout
-        self.pending = 0
-        self.results: list[P.Intent] = []
-        self._lock = threading.Lock()
-
-    @property
-    def enabled(self) -> bool:
-        return bool(self.cmd)
-
-    def ask(self, text: str) -> None:
-        if not self.cmd:
-            return
-        self.pending += 1
-        threading.Thread(target=self._run, args=(text,), daemon=True).start()
-
-    def _run(self, text: str) -> None:
-        try:
-            r = subprocess.run(self.cmd, shell=True, input=text, capture_output=True,
-                               text=True, timeout=self.timeout)
-            out = (r.stdout or "").strip().splitlines()
-            if out:
-                obj = json.loads(out[-1])
-                intent = P.Intent.from_obj(obj)
-                intent.source = "model"
-                intent.raw = text
-                with self._lock:
-                    self.results.append(intent)
-        except Exception as e:
-            print(f"[gestured] model fallback failed: {type(e).__name__}: {e}", file=sys.stderr)
-        finally:
-            self.pending -= 1
-
-    def drain(self) -> list[P.Intent]:
-        with self._lock:
-            out, self.results = self.results, []
-        return out
-
-
 class Gestured:
     def __init__(self, pad, *, rate: float = 120.0, sink=None, logic_pid: int | None = None,
-                 dry_run: bool = False, model_cmd: str | None = None, verbose: bool = True,
+                 dry_run: bool = False, verbose: bool = True,
                  calib=None, takeover: str = "catch", classifier=None,
                  hands_port: int = P.PORT_HANDS, voice_port: int = P.PORT_VOICE,
                  hud_port: int = P.PORT_HUD):
@@ -113,7 +61,6 @@ class Gestured:
         self.hands = HandStream(port=hands_port)
         self.voice = P.UdpReceiver(voice_port)
         self.hud = P.sender(hud_port)
-        self.model = ModelFallback(model_cmd)
         self.rate = rate
         self.verbose = verbose
         self.takeover_mode = takeover
@@ -212,15 +159,8 @@ class Gestured:
             intent = grammar.parse(u.text) if grammar else None
             if intent is None:
                 self.stats.misses += 1
-                if self.model.enabled:
-                    self.model.ask(u.text)
-                else:
-                    out += [self._note("unparsed", u.text)]
+                out += [self._note("unparsed", "No matching command")]
                 continue
-            self.stats.intents += 1
-            out += self.arb.on_intent(intent, t)
-
-        for intent in self.model.drain():
             self.stats.intents += 1
             out += self.arb.on_intent(intent, t)
 
@@ -374,8 +314,6 @@ def main() -> None:
     ap = argparse.ArgumentParser(description="gestured — hands and voice into Logic Pro")
     ap.add_argument("--rate", type=float, default=120.0)
     ap.add_argument("--dry-run", action="store_true", help="decide everything, send nothing to Logic")
-    ap.add_argument("--model", metavar="CMD",
-                    help="Phase 4: shell command fed unparsed speech on stdin, returning Intent JSON")
     ap.add_argument("--takeover", choices=["catch", "jump"], default="catch")
     ap.add_argument("--box", type=parse_box, metavar="x0,y0,x1,y1",
                     help="calibration box in camera coordinates (0..1, origin top-left); its bottom edge "
@@ -406,7 +344,7 @@ def main() -> None:
     print(f"[gestured] OSC via {how}; rate {args.rate:g} Hz; "
           f"{'DRY RUN' if args.dry_run else 'live'}", file=sys.stderr)
 
-    g = Gestured(pad, rate=args.rate, dry_run=args.dry_run, model_cmd=args.model,
+    g = Gestured(pad, rate=args.rate, dry_run=args.dry_run,
                  takeover=args.takeover, verbose=not args.quiet, calib=args.box)
     if g.classifier is None:
         print("[gestured] warning: poses module missing — hands will be ignored", file=sys.stderr)

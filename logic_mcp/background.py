@@ -4,6 +4,7 @@ from __future__ import annotations
 import time
 from typing import Literal
 
+from . import _privacy  # apply before loading the MCP SDK
 from mcp.server.mcpserver import MCPServer
 from . import target
 from .channels import ax, ax_logic as logic

@@ -8,6 +8,7 @@ from functools import wraps
 import time
 from typing import Any, Literal
 
+from . import _privacy  # apply before loading the MCP SDK
 from mcp.server.mcpserver import MCPServer
 from mcp.server.mcpserver.exceptions import ResourceError
 
@@ -16,8 +17,7 @@ if not INSPECT_ONLY and sys.platform != "darwin":
     raise RuntimeError("Logic Pro control requires macOS. Set LOGIC_MCP_INSPECT_ONLY=1 for schema inspection only; all operations will be disabled.")
 
 if not INSPECT_ONLY:
-    from . import (audio as audiolib, doctor, export, leveling, markers, plugins as plugs, projectdata, target,
-                   upload as uploader)
+    from . import (audio as audiolib, doctor, export, leveling, markers, plugins as plugs, projectdata, target)
     from .channels import applescript, ax, ax_logic, dialogs, keys, osc, palette, screen
     from .channels.midi import MCU_BUTTONS, MMC, bus
 from .result import fail, ok, unsure
@@ -794,64 +794,6 @@ def logic_export(
     with _front():
         return export.bounce(root, a.pid, a.name, directory, filename, formats or ["wav"],
                              start_bar, end_bar, sample_rate, bit_depth, normalize, mode, include_tail, timeout)
-
-
-@mcp.tool()
-@_runtime_required
-def logic_deliver(
-    action: Literal["upload", "bounce_and_upload", "remotes", "list", "setup"],
-    directory: str | None = None,
-    filename: str | None = None,
-    formats: list[str] | None = None,
-    paths: list[str] | None = None,
-    remote: str | None = None,
-    folder: str = "",
-    start_bar: int | None = None,
-    end_bar: int | None = None,
-    make_links: bool = True,
-    timeout: float = 1800.0,
-) -> dict:
-    """Get finished audio out of Logic and into cloud storage.
-
-    bounce_and_upload - the whole chain: render the project to `formats`, verify the files, upload them,
-                        and return share links. Give directory + filename + formats + folder.
-    upload            - push existing local `paths` to remote:folder.
-    remotes / list    - what storage is configured, and what is already in a folder.
-    setup             - how the user connects their OWN cloud account.
-
-    Uploads go to the user's own remote: this server ships no credentials and no default account. The
-    remote comes from `remote`, else $LOGIC_MCP_REMOTE, else the single configured remote; with several
-    configured and nothing pinned it refuses rather than guessing. Run `setup` for the exact commands —
-    the user runs them themselves, since the flow ends in a browser sign-in to their own account.
-    """
-    if action == "setup":
-        chosen, err = uploader.resolve_remote(remote)
-        return {"remote": chosen, "problem": err, "configured": uploader.remotes(),
-                "how_to_connect": uploader.setup_hint()}
-    if action == "remotes":
-        rs = uploader.remotes()
-        chosen, err = uploader.resolve_remote(remote)
-        return {"available": uploader.available(), "remotes": rs, "selected": chosen, "problem": err,
-                "about": {r: uploader.about(r) for r in rs}}
-    if action == "list":
-        chosen, err = uploader.resolve_remote(remote)
-        if err:
-            return fail("rclone", err, uploader.setup_hint())
-        return uploader.listing(chosen, folder)
-    if action == "upload":
-        if not paths:
-            return fail("rclone", "need paths")
-        return uploader.upload(paths, remote, folder, make_links, timeout)
-
-    if not (directory and filename):
-        return fail("deliver", "need directory and filename")
-    rendered = logic_export("bounce", directory=directory, filename=filename, formats=formats or ["wav", "mp3"],
-                            start_bar=start_bar, end_bar=end_bar, timeout=timeout)
-    if rendered.get("state") != "confirmed":
-        return rendered | {"stage": "bounce"}
-    files = [f["path"] for f in (rendered.get("readback") or {}).get("files", [])]
-    up = uploader.upload(files, remote, folder, make_links, timeout)
-    return up | {"stage": "upload", "bounced": files}
 
 
 @mcp.tool()

@@ -40,7 +40,7 @@ def run(probe_mcu: bool = True) -> dict:
 
     # Accessibility
     ax_ok = ax.trusted()
-    checks.append({"name": "accessibility", "status": "ok" if ax_ok else "blocked", "summary": "AX trusted" if ax_ok else "Not trusted: System Settings > Privacy & Security > Accessibility > enable this app (Claude / Terminal / python)"})
+    checks.append({"name": "accessibility", "status": "ok" if ax_ok else "blocked", "summary": "AX trusted" if ax_ok else "Not trusted: System Settings > Privacy & Security > Accessibility > enable the app running this server"})
     if not ax_ok:
         fix.append("Grant Accessibility to the process running logic-mcp")
 

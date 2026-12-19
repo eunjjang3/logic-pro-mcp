@@ -103,7 +103,7 @@ def main() -> None:
                 print(f"  got {n} good frames", file=sys.stderr)
     rx.close()
     print(f"\nWrote {total} frames to {args.out}", file=sys.stderr)
-    print("Done — tell Claude and it will tune the thresholds against this.", file=sys.stderr)
+    print("Done. Use the local samples to tune pose thresholds.", file=sys.stderr)
 
 
 if __name__ == "__main__":
