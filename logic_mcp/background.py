@@ -9,7 +9,14 @@ from mcp.server.mcpserver import MCPServer
 from . import target
 from .channels import ax, ax_logic as logic
 
-mcp = MCPServer("logic-background")
+mcp = MCPServer(
+    "logic-background",
+    instructions=(
+        "Read background_snapshot before writing. Use the returned project title and starting values. "
+        "Keep Logic in the background. If a control is unavailable or uncertain, report it and do not "
+        "fall back to foreground input. Ask before switching to full control."
+    ),
+)
 Control = Literal["cycle", "count_in", "volume", "pan", "tempo"]
 
 

@@ -1,14 +1,64 @@
 # Logic Pro MCP
 
-Local MCP tools for Logic Pro on macOS. This fork supports the desktop and Creator Studio builds.
+Control Logic Pro on a Mac while you work in another app. Both `logic-pro-mcp` and
+`logic-mcp` start the **background server** by default. The server uses macOS
+Accessibility (AX). It never requests app activation, sends global keyboard or
+mouse events, or falls back to the full server.
 
-For work while another app has focus, use the [background server](docs/background.md).
-The full server can raise Logic windows and send input. The background server only exposes
-a snapshot and two narrowly scoped control tools.
+## Install for Codex
+
+Install [uv](https://docs.astral.sh/uv/) and Python 3.12 on the Mac running Logic.
+Grant the host Accessibility access in System Settings → Privacy & Security.
+
+```sh
+git clone https://github.com/eunjjang3/logic-pro-mcp.git
+cd logic-pro-mcp
+export UV_PROJECT_ENVIRONMENT="$HOME/Library/Application Support/LogicProMCP/venv"
+uv sync --frozen --no-dev --no-editable --python 3.12
+codex mcp add logic-pro -- "$UV_PROJECT_ENVIRONMENT/bin/logic-pro-mcp"
+codex mcp get logic-pro
+unset UV_PROJECT_ENVIRONMENT
+```
+
+The installed copy runs independently of the checkout. To update it, pull the new
+revision and repeat the install commands from `export` onward, adding
+`--reinstall-package logic-pro-mcp` to `uv sync`.
+
+The registration uses the existing name `logic-pro`. Check that the command points
+to the installed executable with no arguments. Reconnect the MCP client or open a
+fresh session if it still lists the old tools. Restart the client if necessary.
+
+## Background tools
+
+Open one English-language Logic project in Tracks view and close modal dialogs.
+Start with `background_snapshot`. No project is launched or opened for you.
+
+| Tool | What it does |
+| --- | --- |
+| `background_snapshot` | Reads the project title, transport, tracks, regions and available Stereo Out Mastering Assistant controls. |
+| `background_set` | Adjusts tempo, cycle, count-in, track volume or pan. Volume and pan move one raw slider step per request. |
+| `background_master_step` | Nudges Width or Loudness or switches Excite in an already open Stereo Out Mastering Assistant. |
+
+Writes require stopped playback and recording, the exact project title and the
+current value. Read back any uncertain result before trying again. Changes may
+affect undo history. The background server does not save or bounce, insert
+plug-ins, edit Session Player regions, or control mute and solo. See the
+[background guide](docs/background.md) for value formats and an opt-in test.
+
+## Full control (explicit opt-in)
+
+The full server **can take focus**. Start it only when UI automation is wanted.
+It also uses Automation permission for System Events. This command runs it
+directly without changing the Codex registration.
+
+```sh
+"$HOME/Library/Application Support/LogicProMCP/venv/bin/logic-pro-mcp" --full
+```
+
+The remaining control channels and full-server tools below apply to this mode.
+The fork supports Logic Pro desktop and Creator Studio on macOS.
 
 *Not affiliated with or endorsed by Apple. Logic Pro is a trademark of Apple Inc.*
-
-Apple ships no API, so this talks to Logic the way hardware does:
 
 | Channel | What it does | Readback |
 |---|---|---|
@@ -19,28 +69,13 @@ Apple ships no API, so this talks to Logic the way hardware does:
 | **AppleScript** | launch / activate / open / quit | – |
 | **Logic Pro Virtual In** MIDI | notes, chords, sequences, CC, program, pitch bend, SysEx, MMC | – |
 
-Zero manual setup in Logic: Logic auto-scans new MIDI ports with Mackie Control device queries, we answer the
-handshake, and Logic installs the surface itself. Endpoints carry fixed CoreMIDI unique IDs so the binding survives restarts.
-
-## Setup
-
-Install Python 3.12 and uv on the Mac running Logic. Give the host Accessibility access.
-The full server also uses Automation for System Events.
-
-```sh
-uv sync --frozen
-# Choose one command for the stdio client, using an absolute path.
-uv run --offline --no-sync --directory /path/to/logic-pro-mcp python -m logic_mcp.background
-uv run --offline --no-sync --directory /path/to/logic-pro-mcp logic-pro-mcp
-```
-
 ## Data handling
 
 - The server reads project details for the connected MCP client. The client controls where it sends its context.
 - Bounces and stems stay on disk. The full server supports OSC over UDP with Bonjour discovery on the local network.
 - The MCP Python package requires the OpenTelemetry API. The servers disable SDK exporters and propagation before importing MCP.
 - Optional camera and voice processes start separately. Speech uses cached Parakeet weights or a local whisper.cpp model. Unmatched speech stays local.
-- Installation may fetch packages. The startup commands above use the installed environment.
+- Installation may fetch packages. Once installed, the executable uses the local environment.
 
 ## Schema inspection
 
@@ -64,7 +99,7 @@ macOS backends and is suitable for Linux CI.
 Resources: `logic://health`, `logic://transport`, `logic://tracks`, `logic://app`,
 `logic://markers`, `logic://mixer`, `logic://regions`
 
-## Honest contract
+## Full server readback
 Use the returned state and readback together. A confirmed MIDI send alone does not prove a change in Logic.
 Destructive track ops require an explicit index/name and a confirmed selection, or they refuse.
 
@@ -76,7 +111,9 @@ silently moved faders on tracks nobody had asked for.
 ## Layout
 ```
 logic_mcp/
-  server.py          MCPServer, tools, resources
+  cli.py             default background launcher and explicit --full switch
+  background.py      three AX-only tools
+  server.py          full server tools and resources
   doctor.py          channel health + fix plan
   target.py          find Logic (desktop / Creator Studio), pid, version
   result.py          confirmed / uncertain / failed envelope

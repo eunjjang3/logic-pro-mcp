@@ -44,9 +44,9 @@ voice = [
 ]
 
 [project.scripts]
-logic-pro-mcp = "logic_mcp.server:main"
+logic-pro-mcp = "logic_mcp.cli:main"
 logic-pro-mcp-doctor = "logic_mcp.doctor:main"
-logic-mcp = "logic_mcp.server:main"
+logic-mcp = "logic_mcp.cli:main"
 logic-mcp-doctor = "logic_mcp.doctor:main"
 logicpadd = "logic_mcp.gesture.padd:main"
 gestured = "logic_mcp.gesture.gestured:main"

@@ -1,6 +1,6 @@
-# Background AX experiment
+# Background control
 
-This optional stdio endpoint starts with `uv run --frozen python -m logic_mcp.background` on a Mac with Accessibility access. It does not replace the default server, open projects, send global input, open menus, request application activation, own MIDI ports or call the foreground dispatchers.
+Run `uv run --frozen logic-pro-mcp` from a checkout on a Mac with Accessibility access. Both CLI names default to the AX-only server. It does not open projects, send global input, open menus, request application activation, own MIDI ports or call the foreground dispatchers. The full server requires `--full`.
 
 Use one already open English-language Tracks window. Read `background_snapshot` before writing. The exact project title, stopped transport and expected control value are required. Use the 1-based index of a visible track. Raw pan and volume are one step at a time. Use the displayed dB value to check the result. The assistant must already be open on Stereo Out for Width, Loudness and Excite. For numeric assistant controls use the signed display string returned in the snapshot. The unnamed percentage is exposed without guessing its identity.
 

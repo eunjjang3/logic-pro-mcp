@@ -21,7 +21,7 @@ def value(schema):
 
 
 async def check():
-    params = StdioServerParameters(command=sys.executable, args=['-c', 'from logic_mcp.server import main; main()'], env=dict(os.environ))
+    params = StdioServerParameters(command=sys.executable, args=['-c', 'from logic_mcp.cli import main; main()'], env=dict(os.environ))
     async with stdio_client(params) as (read, write):
         async with ClientSession(read, write) as session:
             init = await session.initialize()
