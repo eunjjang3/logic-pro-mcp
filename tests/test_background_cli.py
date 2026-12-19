@@ -18,6 +18,7 @@ def test_background_default(name):
             assert "background_snapshot" in init.instructions
             assert {t.name for t in (await client.list_tools()).tools} == {
                 "background_snapshot", "background_set", "background_master_step",
+                "session_prepare", "session_player", "session_generate", "session_export",
             }
             assert not (await client.list_resources()).resources
     asyncio.run(check())

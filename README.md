@@ -31,19 +31,23 @@ fresh session if it still lists the old tools. Restart the client if necessary.
 ## Background tools
 
 Open one English-language Logic project in Tracks view and close modal dialogs.
-Start with `background_snapshot`. No project is launched or opened for you.
+Start with `background_snapshot`. Project opening is opt-in for the template workflow below.
 
 | Tool | What it does |
 | --- | --- |
 | `background_snapshot` | Reads the project title, transport, tracks, regions and available Stereo Out Mastering Assistant controls. |
 | `background_set` | Adjusts tempo, cycle, count-in, track volume or pan. Volume and pan move one raw slider step per request. |
 | `background_master_step` | Nudges Width or Loudness or switches Excite in an already open Stereo Out Mastering Assistant. |
+| `session_prepare` | Writes eight chord symbols to a fresh copy of a supported template. Optional background open. |
+| `session_player` | Inspects Main and Details or adjusts a player and requests regeneration. |
+| `session_generate` | Preflights the three profiles, applies them and regenerates each performance. |
+| `session_export` | Verifies saved notes and settings, writes MIDI and optionally captures Logic playback as WAV. |
 
-Writes require stopped playback and recording, the exact project title and the
-current value. Read back any uncertain result before trying again. Changes may
-affect undo history. The background server does not save or bounce, insert
-plug-ins, edit Session Player regions, or control mute and solo. See the
-[background guide](docs/background.md) for value formats and an opt-in test.
+See the [Session Player walkthrough](docs/session-player.md) and [example profile](examples/session.json).
+Live changes require stopped transport and the exact project title. They may affect undo history.
+Read back uncertain results before trying again. The background endpoint does not use
+Logic's bounce dialog, insert plug-ins or control mute and solo.
+See the [background guide](docs/background.md) for value formats and the opt-in probe.
 
 ## Full control (explicit opt-in)
 
@@ -112,7 +116,7 @@ silently moved faders on tracks nobody had asked for.
 ```
 logic_mcp/
   cli.py             default background launcher and explicit --full switch
-  background.py      three AX-only tools
+  background.py      AX controls and Session Player tools
   server.py          full server tools and resources
   doctor.py          channel health + fix plan
   target.py          find Logic (desktop / Creator Studio), pid, version

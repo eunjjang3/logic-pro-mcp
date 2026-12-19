@@ -1,0 +1,37 @@
+{
+  "keyboard": {
+    "Complexity": 73,
+    "Intensity": 57,
+    "Swing": 11,
+    "Fill Amount": 45,
+    "Fill Complexity": 37,
+    "Grace Notes": 18,
+    "Feel": -8,
+    "Dynamics": 118,
+    "Humanize": 29
+  },
+  "bass": {
+    "Complexity": 62,
+    "Intensity": 64,
+    "Swing": 11,
+    "Fill Amount": 21,
+    "Fill Complexity": 33,
+    "Dead Notes": 12,
+    "Slides": 39,
+    "Double Stops": 10,
+    "Feel": -4,
+    "Dynamics": 106,
+    "Humanize": 25
+  },
+  "drums": {
+    "Complexity": 68,
+    "Intensity": 76,
+    "Swing": 11,
+    "Fill Amount": 55,
+    "Fill Complexity": 62,
+    "Ghost Notes": 34,
+    "Feel": 2,
+    "Dynamics": 91,
+    "Humanize": 23
+  }
+}

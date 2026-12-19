@@ -1,10 +1,10 @@
 # Background control
 
-Run `uv run --frozen logic-pro-mcp` from a checkout on a Mac with Accessibility access. Both CLI names default to the AX-only server. It does not open projects, send global input, open menus, request application activation, own MIDI ports or call the foreground dispatchers. The full server requires `--full`.
+Run `uv run --frozen logic-pro-mcp` from a checkout on a Mac with Accessibility access. Both CLI names default to the AX-only server. It does not send global input, open menus, request activation, own MIDI ports or call the foreground dispatchers. The optional Session Player opener requests a background launch and stops if Logic comes to the front. The full server requires `--full`.
 
 Use one already open English-language Tracks window. Read `background_snapshot` before writing. The exact project title, stopped transport and expected control value are required. Use the 1-based index of a visible track. Raw pan and volume are one step at a time. Use the displayed dB value to check the result. The assistant must already be open on Stereo Out for Width, Loudness and Excite. For numeric assistant controls use the signed display string returned in the snapshot. The unnamed percentage is exposed without guessing its identity.
 
-The endpoint does not expose mute/solo. AXPress reported success without a state change on Logic 12.0.1. With the existing MCU owner, mute/solo worked via MIDI strip messages verified independently by AX. Verify the current bank before sending any strip message. File exports and Session Player edits are outside the experiment.
+The endpoint does not expose mute/solo. AXPress reported success without a state change on Logic 12.0.1. With the existing MCU owner, mute/solo worked via MIDI strip messages verified independently by AX. Verify the current bank before sending any strip message. See [Session Player](session-player.md) for template editing, MIDI extraction and playback capture.
 
 ## Opt-in live probe
 

@@ -160,5 +160,9 @@ def background_master_step(project_title: str, control: Literal["Width", "Loudne
                 before=before, after=after, accepted=sent)
 
 
+from . import session_tools
+session_tools.register(mcp)
+
+
 if __name__ == "__main__":
     mcp.run(transport="stdio")
