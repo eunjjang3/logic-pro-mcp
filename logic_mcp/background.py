@@ -160,8 +160,38 @@ def background_master_step(project_title: str, control: Literal["Width", "Loudne
                 before=before, after=after, accepted=sent)
 
 
+
+@mcp.tool()
+def arrangement_marker(project_title: str, create: bool = False) -> dict:
+    """Check availability or append ONE default Arrangement marker using Logic's + button.
+    Requires visible global Arrangement track. Position, name and length are Logic defaults.
+    A press is unverified. Inspect before retrying.
+    """
+    _, win = project()
+    if ax.title(win) != project_title:
+        raise ValueError("Project changed")
+    buttons = [el for _, el in ax.walk(win, 8)
+               if ax.role(el) == "AXButton" and ax.desc(el) == "Create Arrangement Marker"
+               and ax.desc(ax.attr(el, "AXParent")) == "Tracks legend"]
+    if len(buttons) != 1:
+        raise ValueError("Show the Arrangement global track")
+    button = buttons[0]
+    if not ax.attr(button, "AXEnabled") or "AXPress" not in ax.actions(button):
+        raise ValueError("Arrangement button unavailable")
+    transport = logic.transport_snapshot(win)
+    if transport.get("play") != 0 or transport.get("record") != 0:
+        raise ValueError("Stop playback and recording first")
+    if not create:
+        return dict(state="ready", help=str(ax.attr(button, "AXHelp")))
+    if project()[1] != win:
+        raise ValueError("Tracks window changed")
+    return dict(state="unverified", accepted=ax.press(button))
+
 from . import session_tools
 session_tools.register(mcp)
+from . import arrangement
+arrangement.register(mcp)
+arrangement.register_remove(mcp)
 
 
 if __name__ == "__main__":
