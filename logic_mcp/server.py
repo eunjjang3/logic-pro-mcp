@@ -46,6 +46,10 @@ if INSPECT_ONLY:
 mcp = MCPServer("logic-mcp", instructions=INSTRUCTIONS)
 
 
+from . import midi_file
+midi_file.register(mcp, _runtime_required)
+
+
 def _app():
     return target.find()
 

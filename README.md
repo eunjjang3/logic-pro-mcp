@@ -28,10 +28,21 @@ The registration uses the existing name `logic-pro`. Check that the command poin
 to the installed executable with no arguments. Reconnect the MCP client or open a
 fresh session if it still lists the old tools. Restart the client if necessary.
 
+## MIDI files and WAV
+
+Both modes accept local Standard MIDI files (type 0 or 1, PPQ). No Logic window
+is needed for the first three calls. Choose fresh output paths.
+
+1. `inspect_midi(path="/tmp/song.mid", track=1)` lists tracks and pages through notes. Track and note indexes start at zero.
+2. `edit_midi(path="/tmp/song.mid", output="/tmp/take.mid", track=1, transpose=2, velocity_scale=0.9, tempo_scale=1.1, pitches={"0": 60})` edits a copy. Tempo scales the whole map. Explicit pitches override transposition. Transpose skips drum channel 10 by default. Note pairing uses FIFO per track, channel and key.
+3. `bounce_midi(path="/tmp/take.mid", output="/tmp/preview.wav")` renders stereo 48 kHz 24-bit PCM with Apple's General MIDI synth. Requires Swift. SysEx is skipped. The preview excludes Logic instruments, effects and automation.
+4. `open_midi(path="/tmp/take.mid")` requests a new Logic document via macOS `open -g`. Close existing documents first. Logic may show import options or take focus. Verify the result before continuing. This does not insert regions into an existing project.
+5. For Logic sounds in background mode, check `background_snapshot` then use `capture_mix(project_title=..., output="/tmp/mix.wav", seconds=30)`. Requires a stopped project, Logic in the background, Swift and Screen & System Audio Recording access. Pass the expected current `start_bar`, `start_beat` and `cycle` (defaults 1, 1, false). No automatic seek. Plays audibly for 1–95 seconds, stops and leaves the playhead at the stop position. Records Logic audio including pre-roll and release, with short edge fades and peak limiting by gain reduction. For the native Bounce dialog use `logic_export(action="bounce", ...)` in explicit full mode.
+
 ## Background tools
 
 Open one English-language Logic project in Tracks view and close modal dialogs.
-Start with `background_snapshot`. Project opening is opt-in for the template workflow below.
+Start with `background_snapshot`. Project opening is opt-in.
 
 | Tool | What it does |
 | --- | --- |
@@ -83,7 +94,7 @@ The fork supports Logic Pro desktop and Creator Studio on macOS.
 
 ## Schema inspection
 
-Run `uv run --frozen python scripts/check_inspection.py` to test all 11 full-server tools and
+Run `uv run --frozen python scripts/check_inspection.py` to test all 15 full-server tools and
 7 resources under `LOGIC_MCP_INSPECT_ONLY=1`. This mode refuses execution without importing
 macOS backends and is suitable for Linux CI.
 

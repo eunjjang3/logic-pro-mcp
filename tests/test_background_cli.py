@@ -17,8 +17,10 @@ def test_background_default(name):
             init = await client.initialize()
             assert "background_snapshot" in init.instructions
             assert {t.name for t in (await client.list_tools()).tools} == {
+                "inspect_midi", "edit_midi", "bounce_midi", "open_midi", "capture_mix",
                 "background_snapshot", "background_set", "background_master_step",
                 "session_prepare", "session_player", "session_generate", "session_export",
+                "arrangement_marker", "arrangement_edit", "arrangement_remove",
             }
             assert not (await client.list_resources()).resources
     asyncio.run(check())

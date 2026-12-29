@@ -44,14 +44,18 @@ def aligned_start(samples, bpm, drums):
     return int(offsets[np.argmax(scores)] - 2) * 48
 
 
-def capture(session, output, bpm, drums):
+def capture(session, output, bpm=None, drums=None, *, seconds=None, position=None, cycle_enabled=False):
     from Quartz import CGPreflightScreenCaptureAccess
 
     if not CGPreflightScreenCaptureAccess():
         raise ValueError("Screen & System Audio Recording permission required")
-    if not 60 <= bpm <= 220:
-        raise ValueError("Tempo outside tested capture bounds")
-    seconds = 32 * 60 / bpm
+    template = seconds is None
+    if template:
+        if not 60 <= bpm <= 220:
+            raise ValueError("Tempo outside tested capture bounds")
+        seconds = 32 * 60 / bpm
+    elif not 1 <= seconds <= 95:
+        raise ValueError("Choose 1..95 seconds")
     rate = 48000
     frames = round(seconds * rate)
     output = Path(output)
@@ -60,15 +64,19 @@ def capture(session, output, bpm, drums):
     w = session.win
     session.check()
     state = logic.transport_snapshot(w)
-    if (
-        state["cycle"] is not True
-        or state["tempo"] != bpm
-        or state["time_signature"] != "4/4"
-    ):
-        raise ValueError("Enable the 8-bar cycle in the 4/4 template")
-    cycle = ax.find(w, role_="AXLayoutItem", desc_="cycle region")
-    if cycle is None or str(ax.attr(cycle, "AXSizeDescription")).strip() != "8 bars":
-        raise ValueError("Expected eight bars")
+    if not template:
+        if not position or state["cycle"] is not cycle_enabled or state["position"] != position:
+            raise ValueError("Check current cycle, bar and beat with background_snapshot")
+    else:
+        if (
+            state["cycle"] is not True
+            or state["tempo"] != bpm
+            or state["time_signature"] != "4/4"
+        ):
+            raise ValueError("Enable the 8-bar cycle in the 4/4 template")
+        cycle = ax.find(w, role_="AXLayoutItem", desc_="cycle region")
+        if cycle is None or str(ax.attr(cycle, "AXSizeDescription")).strip() != "8 bars":
+            raise ValueError("Expected eight bars")
     apps = target.running()
     if len(apps) != 1:
         raise ValueError("Need one Logic process")
@@ -90,11 +98,11 @@ def capture(session, output, bpm, drums):
             capture_output=True,
         )
         session.check()
-        rewind = logic.bar_control(w, "Go to Left Locator")
+        rewind = logic.bar_control(w, "Go to Left Locator") if template else None
         if rewind is not None:
             ax.press(rewind)
             time.sleep(0.25)
-        if logic.transport_snapshot(w)["position"] != {"bar": 1.0, "beat": 1.0}:
+        if template and logic.transport_snapshot(w)["position"] != {"bar": 1.0, "beat": 1.0}:
             raise ValueError("Set left locator to bar 1")
         session.check()
         proc = subprocess.Popen(
@@ -112,6 +120,10 @@ def capture(session, output, bpm, drums):
                     raise RuntimeError(proc.communicate(timeout=4)[1][:250])
             time.sleep(0.37)
             session.check()
+            if not template:
+                current = logic.transport_snapshot(w)
+                if current["cycle"] is not cycle_enabled or current["position"] != state["position"]:
+                    raise ValueError("Transport changed")
             play = logic.bar_control(w, "play")
             started = False
             try:
@@ -137,7 +149,7 @@ def capture(session, output, bpm, drums):
                         raise RuntimeError("Check Logic transport: stop failed")
                     time.sleep(0.27)
             session.check()
-            rewind = logic.bar_control(w, "Go to Left Locator")
+            rewind = logic.bar_control(w, "Go to Left Locator") if template else None
             if rewind is not None:
                 ax.press(rewind)
             _, err = proc.communicate(timeout=7)
@@ -150,9 +162,11 @@ def capture(session, output, bpm, drums):
         samples = np.fromfile(raw, dtype=np.float32).reshape(-1, 2)
     if not np.isfinite(samples).all():
         raise ValueError("Invalid audio")
-    offset = aligned_start(samples, bpm, drums)
+    offset = aligned_start(samples, bpm, drums) if template else 0
     if offset + frames > len(samples):
         raise ValueError("Missing clean lead-in or incomplete audio")
+    if not template:
+        frames = len(samples)  # Keep pre-roll and release, including intentional rests.
     audio = samples[offset : offset + frames].copy()
     peak = float(np.max(abs(audio)))
     if peak < 0.002:
@@ -171,4 +185,4 @@ def capture(session, output, bpm, drums):
         subtype="PCM_24",
     ) as stream:
         stream.write(audio)
-    return dict(seconds=frames / rate, rate=rate, lead_in=offset / rate, peak=peak)
+    return dict(seconds=frames / rate, rate=rate, lead_in=offset / rate if template else None, peak=peak)

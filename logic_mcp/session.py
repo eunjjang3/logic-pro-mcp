@@ -47,19 +47,13 @@ def number(v):
     return float(v) if isinstance(v, (float, int)) else None
 
 
-class Session:
+class Playback:
     def __init__(self, title):
         from .background import project
 
         self.root, self.win = project()
         self.title = title
         self.check()
-        url = urlsplit(str(ax.attr(self.win, "AXDocument")))
-        if url.scheme != "file" or url.netloc not in ("", "localhost"):
-            raise ValueError("Save a local .logicx project first")
-        self.path = Path(unquote(url.path)).resolve(strict=True)
-        if self.path.suffix != ".logicx":
-            raise ValueError("Package project required")
 
     def check(self):
         if ax.title(self.win) != self.title or ax.attr(self.root, "AXFrontmost") != 0:
@@ -73,6 +67,17 @@ class Session:
             button = logic.bar_control(self.win, key)
             if button is None or ax.value(button) != 0:
                 raise ValueError("Transport must be stopped")
+
+
+class Session(Playback):
+    def __init__(self, title):
+        super().__init__(title)
+        url = urlsplit(str(ax.attr(self.win, "AXDocument")))
+        if url.scheme != "file" or url.netloc not in ("", "localhost"):
+            raise ValueError("Save a local .logicx project first")
+        self.path = Path(unquote(url.path)).resolve(strict=True)
+        if self.path.suffix != ".logicx":
+            raise ValueError("Package project required")
 
     def regions(self):
         result = {}

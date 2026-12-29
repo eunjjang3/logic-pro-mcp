@@ -12,7 +12,7 @@ from .channels import ax, ax_logic as logic
 mcp = MCPServer(
     "logic-background",
     instructions=(
-        "Read background_snapshot before writing. Use the returned project title and starting values. "
+        "File-only inspect_midi, edit_midi and bounce_midi work without Logic. Read background_snapshot before editing an open project. Use the returned project title and starting values. "
         "Keep Logic in the background. If a control is unavailable or uncertain, report it and do not "
         "fall back to foreground input. Ask before switching to full control."
     ),
@@ -186,6 +186,25 @@ def arrangement_marker(project_title: str, create: bool = False) -> dict:
     if project()[1] != win:
         raise ValueError("Tracks window changed")
     return dict(state="unverified", accepted=ax.press(button))
+
+from . import midi_file
+midi_file.register(mcp)
+
+
+@mcp.tool()
+def capture_mix(project_title: str, output: str, seconds: float,
+                start_bar: int = 1, start_beat: int = 1, cycle: bool = False) -> dict:
+    """Play the stopped Logic project and record Logic-only WAV with lead-in and tail.
+    Supply expected current bar, beat and cycle from background_snapshot. No seek. Keep Logic behind other apps. Plays audibly for 1..95 seconds.
+    """
+    from .session import Playback
+    from .session_audio import capture
+
+    dest = midi_file.destination(output, {".wav"})
+    result = capture(Playback(project_title), dest, seconds=seconds,
+                     position={"bar": start_bar, "beat": start_beat}, cycle_enabled=cycle)
+    return dict(path=str(dest), engine="Logic realtime playback", **result)
+
 
 from . import session_tools
 session_tools.register(mcp)
