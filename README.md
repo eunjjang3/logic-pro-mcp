@@ -48,6 +48,8 @@ Start with `background_snapshot`. Project opening is opt-in.
 | --- | --- |
 | `background_snapshot` | Reads the project title, transport, tracks, regions and available Stereo Out Mastering Assistant controls. |
 | `background_set` | Adjusts tempo, cycle, count-in, track volume or pan. Volume and pan move one raw slider step per request. |
+| `background_go_to_beginning` | Pass the exact project title and expected bar, beat and cycle. Uses Go to Beginning or stopped Stop. With Stop, cycle is temporarily disabled and restored. Verify bar 1 beat 1 and cycle in the result. |
+| `background_open_mastering` | Opens the Stereo Out Mastering Assistant and verifies its controls. May show the Inspector. Only pass `allow_insert=true` with approval to add the effect and analyze the mix. |
 | `background_master_step` | Nudges Width or Loudness or switches Excite in an already open Stereo Out Mastering Assistant. |
 | `session_prepare` | Writes eight chord symbols to a fresh copy of a supported template. Optional background open. |
 | `session_player` | Inspects Main and Details or adjusts a player and requests regeneration. |

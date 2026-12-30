@@ -187,6 +187,9 @@ def arrangement_marker(project_title: str, create: bool = False) -> dict:
         raise ValueError("Tracks window changed")
     return dict(state="unverified", accepted=ax.press(button))
 
+from . import background_controls
+background_controls.register(mcp)
+
 from . import midi_file
 midi_file.register(mcp)
 
