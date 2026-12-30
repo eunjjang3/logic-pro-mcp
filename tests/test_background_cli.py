@@ -18,6 +18,8 @@ def test_background_default(name):
             assert "background_snapshot" in init.instructions
             assert {t.name for t in (await client.list_tools()).tools} == {
                 "inspect_midi", "edit_midi", "bounce_midi", "open_midi", "capture_mix",
+                "background_parameter", "background_timeline", "background_transport", "background_track", "background_region", "background_plugin",
+                "studio_region", "studio_import", "studio_project", "studio_channel",
                 "background_go_to_beginning", "background_open_mastering",
                 "background_snapshot", "background_set", "background_master_step",
                 "session_prepare", "session_player", "session_generate", "session_export",

@@ -44,7 +44,16 @@ def aligned_start(samples, bpm, drums):
     return int(offsets[np.argmax(scores)] - 2) * 48
 
 
-def capture(session, output, bpm=None, drums=None, *, seconds=None, position=None, cycle_enabled=False):
+def capture(
+    session,
+    output,
+    bpm=None,
+    drums=None,
+    *,
+    seconds=None,
+    position=None,
+    cycle_enabled=False,
+):
     from Quartz import CGPreflightScreenCaptureAccess
 
     if not CGPreflightScreenCaptureAccess():
@@ -54,8 +63,8 @@ def capture(session, output, bpm=None, drums=None, *, seconds=None, position=Non
         if not 60 <= bpm <= 220:
             raise ValueError("Tempo outside tested capture bounds")
         seconds = 32 * 60 / bpm
-    elif not 1 <= seconds <= 95:
-        raise ValueError("Choose 1..95 seconds")
+    elif not 1 <= seconds <= 1800:
+        raise ValueError("Choose 1..1800 seconds")
     rate = 48000
     frames = round(seconds * rate)
     output = Path(output)
@@ -65,8 +74,14 @@ def capture(session, output, bpm=None, drums=None, *, seconds=None, position=Non
     session.check()
     state = logic.transport_snapshot(w)
     if not template:
-        if not position or state["cycle"] is not cycle_enabled or state["position"] != position:
-            raise ValueError("Check current cycle, bar and beat with background_snapshot")
+        if (
+            not position
+            or state["cycle"] is not cycle_enabled
+            or state["position"] != position
+        ):
+            raise ValueError(
+                "Check current cycle, bar and beat with background_snapshot"
+            )
     else:
         if (
             state["cycle"] is not True
@@ -75,7 +90,10 @@ def capture(session, output, bpm=None, drums=None, *, seconds=None, position=Non
         ):
             raise ValueError("Enable the 8-bar cycle in the 4/4 template")
         cycle = ax.find(w, role_="AXLayoutItem", desc_="cycle region")
-        if cycle is None or str(ax.attr(cycle, "AXSizeDescription")).strip() != "8 bars":
+        if (
+            cycle is None
+            or str(ax.attr(cycle, "AXSizeDescription")).strip() != "8 bars"
+        ):
             raise ValueError("Expected eight bars")
     apps = target.running()
     if len(apps) != 1:
@@ -102,7 +120,10 @@ def capture(session, output, bpm=None, drums=None, *, seconds=None, position=Non
         if rewind is not None:
             ax.press(rewind)
             time.sleep(0.25)
-        if template and logic.transport_snapshot(w)["position"] != {"bar": 1.0, "beat": 1.0}:
+        if template and logic.transport_snapshot(w)["position"] != {
+            "bar": 1.0,
+            "beat": 1.0,
+        }:
             raise ValueError("Set left locator to bar 1")
         session.check()
         proc = subprocess.Popen(
@@ -122,7 +143,10 @@ def capture(session, output, bpm=None, drums=None, *, seconds=None, position=Non
             session.check()
             if not template:
                 current = logic.transport_snapshot(w)
-                if current["cycle"] is not cycle_enabled or current["position"] != state["position"]:
+                if (
+                    current["cycle"] is not cycle_enabled
+                    or current["position"] != state["position"]
+                ):
                     raise ValueError("Transport changed")
             play = logic.bar_control(w, "play")
             started = False
@@ -159,14 +183,14 @@ def capture(session, output, bpm=None, drums=None, *, seconds=None, position=Non
             if proc.poll() is None:
                 proc.terminate()
                 proc.wait(timeout=5)
+        if not template:
+            return stream_mix(raw, output, frames, rate)
         samples = np.fromfile(raw, dtype=np.float32).reshape(-1, 2)
     if not np.isfinite(samples).all():
         raise ValueError("Invalid audio")
     offset = aligned_start(samples, bpm, drums) if template else 0
     if offset + frames > len(samples):
         raise ValueError("Missing clean lead-in or incomplete audio")
-    if not template:
-        frames = len(samples)  # Keep pre-roll and release, including intentional rests.
     audio = samples[offset : offset + frames].copy()
     peak = float(np.max(abs(audio)))
     if peak < 0.002:
@@ -185,4 +209,42 @@ def capture(session, output, bpm=None, drums=None, *, seconds=None, position=Non
         subtype="PCM_24",
     ) as stream:
         stream.write(audio)
-    return dict(seconds=frames / rate, rate=rate, lead_in=offset / rate if template else None, peak=peak)
+    return dict(
+        seconds=frames / rate,
+        rate=rate,
+        lead_in=offset / rate if template else None,
+        peak=peak,
+    )
+
+
+def stream_mix(raw, output, minimum, rate):
+    # Scan once for the shared gain, then encode without allocating the whole song.
+    if raw.stat().st_size % 8 or raw.stat().st_size < minimum * 8:
+        raise ValueError("Incomplete stereo capture")
+    samples = np.memmap(raw, dtype=np.float32, mode="r").reshape(-1, 2)
+    frames = len(samples)
+    block = rate * 5
+    peak = 0.0
+    for start in range(0, frames, block):
+        data = samples[start : start + block]
+        if not np.isfinite(data).all():
+            raise ValueError("Invalid audio")
+        peak = max(peak, float(np.max(np.abs(data))))
+    if peak < 0.002:
+        raise ValueError("Logic playback appears silent")
+    with sf.SoundFile(
+        str(output),
+        mode="x",
+        samplerate=rate,
+        channels=2,
+        format="WAV",
+        subtype="PCM_24",
+    ) as stream:
+        for start in range(0, frames, block):
+            data = samples[start : start + block] * min(1, 0.92 / peak)
+            indices = np.arange(start, start + len(data))
+            data *= np.minimum(1, np.minimum(indices, frames - 1 - indices) / 95)[
+                :, None
+            ]
+            stream.write(data)
+    return dict(seconds=frames / rate, rate=rate, lead_in=None, peak=peak)

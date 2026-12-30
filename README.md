@@ -1,9 +1,10 @@
 # Logic Pro MCP
 
 Control Logic Pro on a Mac while you work in another app. Both `logic-pro-mcp` and
-`logic-mcp` start the **background server** by default. The server uses macOS
-Accessibility (AX). It never requests app activation, sends global keyboard or
-mouse events, or falls back to the full server.
+`logic-mcp` start the **background server** by default. Background tools use macOS Accessibility (AX). The separate `studio_*` UI tools
+require explicit user approval for foreground control and Logic already in front.
+They can post keyboard and mouse events, change the clipboard and open dialogs.
+Never use them as an automatic fallback.
 
 ## Install for Codex
 
@@ -37,7 +38,7 @@ is needed for the first three calls. Choose fresh output paths.
 2. `edit_midi(path="/tmp/song.mid", output="/tmp/take.mid", track=1, transpose=2, velocity_scale=0.9, tempo_scale=1.1, pitches={"0": 60})` edits a copy. Tempo scales the whole map. Explicit pitches override transposition. Transpose skips drum channel 10 by default. Note pairing uses FIFO per track, channel and key.
 3. `bounce_midi(path="/tmp/take.mid", output="/tmp/preview.wav")` renders stereo 48 kHz 24-bit PCM with Apple's General MIDI synth. Requires Swift. SysEx is skipped. The preview excludes Logic instruments, effects and automation.
 4. `open_midi(path="/tmp/take.mid")` requests a new Logic document via macOS `open -g`. Close existing documents first. Logic may show import options or take focus. Verify the result before continuing. This does not insert regions into an existing project.
-5. For Logic sounds in background mode, check `background_snapshot` then use `capture_mix(project_title=..., output="/tmp/mix.wav", seconds=30)`. Requires a stopped project, Logic in the background, Swift and Screen & System Audio Recording access. Pass the expected current `start_bar`, `start_beat` and `cycle` (defaults 1, 1, false). No automatic seek. Plays audibly for 1–95 seconds, stops and leaves the playhead at the stop position. Records Logic audio including pre-roll and release, with short edge fades and peak limiting by gain reduction. For the native Bounce dialog use `logic_export(action="bounce", ...)` in explicit full mode.
+5. For Logic sounds in background mode, check `background_snapshot` then use `capture_mix(project_title=..., output="/tmp/mix.wav", seconds=30)`. Requires a stopped project, Logic in the background, Swift and Screen & System Audio Recording access. Pass the expected current `start_bar`, `start_beat` and `cycle` (defaults 1, 1, false). No automatic seek. Plays audibly for 1–1800 seconds, stops and leaves the playhead at the stop position. Records Logic audio including pre-roll and release, with short edge fades and peak limiting by gain reduction. For the native Bounce dialog use `logic_export(action="bounce", ...)` in explicit full mode.
 
 ## Background tools
 
@@ -47,6 +48,12 @@ Start with `background_snapshot`. Project opening is opt-in.
 | Tool | What it does |
 | --- | --- |
 | `background_snapshot` | Reads the project title, transport, tracks, regions and available Stereo Out Mastering Assistant controls. |
+| `background_transport` | Play, stop, seek by bar and beat, or change the metronome. |
+| `background_track` | Select, mute, solo, arm, monitor, set dB and raw pan, optionally using a verified MCU bank. |
+| `background_region` | Change selection on one named region. |
+| `background_timeline` | Preview and change whole-bar cycle or region positions, length and loops. |
+| `background_plugin` | List slots or open an existing effect or instrument. |
+| `background_parameter` | Read an open editor, adjust a parameter or switch, or close it. |
 | `background_set` | Adjusts tempo, cycle, count-in, track volume or pan. Volume and pan move one raw slider step per request. |
 | `background_go_to_beginning` | Pass the exact project title and expected bar, beat and cycle. Uses Go to Beginning or stopped Stop. With Stop, cycle is temporarily disabled and restored. Verify bar 1 beat 1 and cycle in the result. |
 | `background_open_mastering` | Opens the Stereo Out Mastering Assistant and verifies its controls. May show the Inspector. Only pass `allow_insert=true` with approval to add the effect and analyze the mix. |
@@ -57,9 +64,8 @@ Start with `background_snapshot`. Project opening is opt-in.
 | `session_export` | Verifies saved notes and settings, writes MIDI and optionally captures Logic playback as WAV. |
 
 See the [Session Player walkthrough](docs/session-player.md) and [example profile](examples/session.json).
-Live changes require stopped transport and the exact project title. They may affect undo history.
-Read back uncertain results before trying again. The background endpoint does not use
-Logic's bounce dialog, insert plug-ins or control mute and solo.
+Stop transport before edits. Use the exact project title and read back uncertain results before retrying.
+Edits may affect undo history. See [Studio workflow](docs/studio.md) for the foreground boundary, editing examples and test coverage.
 See the [background guide](docs/background.md) for value formats and the opt-in probe.
 
 ## Full control (explicit opt-in)

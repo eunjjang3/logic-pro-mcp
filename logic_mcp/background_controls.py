@@ -52,7 +52,13 @@ def background_go_to_beginning(
         raise ValueError("Position or cycle changed. Read background_snapshot again")
     direct = logic.bar_control(win, "Go to Beginning")
     label = "Stop" if direct is None else "Go to Beginning"
-    if direct is None and logic.bar_control(win, label) is None:
+    if (
+        direct is None
+        and logic.bar_control(win, label) is None
+        and not (
+            expected_cycle and logic.bar_control(win, "Go to Left Locator") is not None
+        )
+    ):
         raise ValueError("Show Stop or Go to Beginning in the Control Bar")
     temporary = direct is None and expected_cycle
     if preview:
@@ -71,6 +77,8 @@ def background_go_to_beginning(
             current["cycle"] is (False if temporary else expected_cycle)
             and current["position"] == position
         ):
+            if temporary and logic.bar_control(win, "Go to Beginning") is not None:
+                label = "Go to Beginning"
             sent = press(logic.bar_control(win, label))
     finally:
         if temporary:

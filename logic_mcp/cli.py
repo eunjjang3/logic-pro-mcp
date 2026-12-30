@@ -1,4 +1,4 @@
-"""Launch the AX-only server unless full control is explicitly requested."""
+"""Launch the background server with per-call approval for studio UI actions."""
 import argparse
 import os
 import sys

@@ -35,7 +35,7 @@ final class Output: NSObject, SCStreamOutput, @unchecked Sendable {
     }
     static func main() async {
         guard CommandLine.arguments.count == 4, let pid=Int32(CommandLine.arguments[1]),
-              let timeout=Double(CommandLine.arguments[3]), timeout > 0, timeout <= 100 else { fail("Invalid arguments") }
+              let timeout=Double(CommandLine.arguments[3]), timeout > 0, timeout <= 1805 else { fail("Invalid arguments") }
         guard CGPreflightScreenCaptureAccess() else { fail("Screen and system audio recording permission required") }
         do {
             let content = try await SCShareableContent.excludingDesktopWindows(true,onScreenWindowsOnly:false)

@@ -195,11 +195,13 @@ def list_regions(win, track: int | None = None) -> list[dict]:
             if not name:
                 continue
             rect = screen.element_rect(r)
+            selected = ax.attr(r, "AXSelected")
             out.append({
                 "track": idx,
                 "track_name": lane_name,
                 "name": str(name),
-                "selected": _truthy(ax.value(r)) if ax.value(r) is not None else None,
+                "selected": _truthy(selected if selected is not None else ax.value(r)),
+                "length_text": str(ax.attr(r, "AXSizeDescription") or "").strip() or None,
                 "visible": rect is not None,
                 "screen": {"x": rect[0], "y": rect[1], "w": rect[2], "h": rect[3]} if rect else None,
             })

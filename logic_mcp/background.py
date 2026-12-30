@@ -1,4 +1,4 @@
-"""Isolated AX-only server. Never call the foreground server's dispatchers."""
+"""Background controls and separately approved studio actions."""
 from __future__ import annotations
 
 import time
@@ -13,7 +13,7 @@ mcp = MCPServer(
     "logic-background",
     instructions=(
         "File-only inspect_midi, edit_midi and bounce_midi work without Logic. Read background_snapshot before editing an open project. Use the returned project title and starting values. "
-        "Keep Logic in the background. If a control is unavailable or uncertain, report it and do not "
+        "Keep Logic in the background for background tools. studio_* UI actions require explicit user approval and Logic already in front. If unavailable or uncertain, report it and do not "
         "fall back to foreground input. Ask before switching to full control."
     ),
 )
@@ -63,7 +63,7 @@ def master(root):
 def background_snapshot() -> dict:
     """Read the single open Tracks window, including visible regions and an open Stereo Out assistant."""
     root, win = project()
-    return dict(project=str(ax.title(win)), transport=logic.transport_snapshot(win),
+    return dict(project=str(ax.title(win)), transport=studio.snapshot(win),
                 tracks=logic.list_tracks(win), regions=logic.list_regions(win), mastering=master(root))
 
 
@@ -187,6 +187,9 @@ def arrangement_marker(project_title: str, create: bool = False) -> dict:
         raise ValueError("Tracks window changed")
     return dict(state="unverified", accepted=ax.press(button))
 
+from . import studio, editor
+studio.register(mcp)
+editor.register(mcp)
 from . import background_controls
 background_controls.register(mcp)
 
@@ -198,7 +201,7 @@ midi_file.register(mcp)
 def capture_mix(project_title: str, output: str, seconds: float,
                 start_bar: int = 1, start_beat: int = 1, cycle: bool = False) -> dict:
     """Play the stopped Logic project and record Logic-only WAV with lead-in and tail.
-    Supply expected current bar, beat and cycle from background_snapshot. No seek. Keep Logic behind other apps. Plays audibly for 1..95 seconds.
+    Supply expected current bar, beat and cycle from background_snapshot. No seek. Keep Logic behind other apps. Plays audibly for 1..1800 seconds.
     """
     from .session import Playback
     from .session_audio import capture

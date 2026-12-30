@@ -92,10 +92,18 @@ def edit_midi(
     tempo_scale: float = 1,
     pitches: dict[str, int] | None = None,
     include_drums: bool = False,
+    note_edits: dict[str, dict[str, int]] | None = None,
+    add_notes: list[dict[str, int]] | None = None,
+    quantize_ticks: int | None = None,
+    cc_points: list[dict[str, int]] | None = None,
 ) -> dict:
     """Save a new MIDI. Scale all tempos (2 = twice as fast). Transpose/scale velocity on one
     zero-based track or all. Skip channel 10 for transpose by default. Optional pitches maps
     inspect_midi note indexes like {"0":60} to absolute pitches on one specified track.
+    On one track, note_edits maps indexes to start_tick, duration (ticks), pitch, velocity
+    or delete=1. quantize_ticks snaps existing onsets after edits. add_notes appends
+    objects with start_tick, duration, pitch and optional velocity, channel (0..15).
+    cc_points sets MIDI automation by tick, channel (default 0), control and value.
     """
     _, midi = load(path)
     out = destination(output, {".mid", ".midi"})
@@ -103,7 +111,9 @@ def edit_midi(
         raise ValueError("Invalid track")
     if not 0 < velocity_scale <= 10 or not 0.01 <= tempo_scale <= 100:
         raise ValueError("Invalid scale")
-    if pitches and track is None:
+    if (
+        pitches or note_edits or add_notes or cc_points or quantize_ticks is not None
+    ) and track is None:
         raise ValueError("Specify track for individual notes")
     if tempo_scale != 1:
         tick = 0
@@ -141,6 +151,17 @@ def edit_midi(
                     )
                 on.note = lane[j].note = pitch
             on.velocity = max(1, min(127, round(on.velocity * velocity_scale)))
+        if note_edits or add_notes or cc_points or quantize_ticks is not None:
+            from .note_edit import retime
+
+            retime(
+                lane,
+                notes,
+                note_edits or {},
+                quantize_ticks,
+                add_notes or [],
+                cc_points or [],
+            )
     buf = BytesIO()
     midi.save(file=buf)
     buf.seek(0)
