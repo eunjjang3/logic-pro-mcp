@@ -134,32 +134,56 @@ def focused_field_in(panel):
     return el if inside else None
 
 
+def panel_active(panel, pid):
+    from . import ax_logic
+    if pid is None:
+        return False
+    root = ax.app(pid)
+    if panel not in ax.windows(root):
+        return False
+    if ax.attr(root, "AXFrontmost") != 1:
+        ax_logic.raise_app(root, panel, pid, timeout=.6)
+        time.sleep(.25)
+    return ax.attr(root, "AXFrontmost") == 1 and panel in ax.windows(root)
+
+
 def set_directory(panel, pid: int | None, directory: str, settle: float = 1.2) -> dict:
-    """Cmd+Shift+G, type the path, Return. HID-level because the panel is another process's window."""
-    directory = os.path.expanduser(directory)
-    if focused_field_in(panel) is None:
-        # Give the panel keyboard focus by clicking its own name field (a real click: the panel belongs to
-        # the open/save XPC service), then re-check rather than assume.
-        from . import mouse, screen
-        tf = find_by_id(panel, SAVE_NAME) or ax.find(panel, role_="AXTextField", max_depth=6)
-        r = screen.element_rect(tf) if tf is not None else None
-        if r is not None:
-            mouse.click(r[0] + r[2] / 2, r[1] + r[3] / 2); time.sleep(0.4)
-    if focused_field_in(panel) is None:
-        return {"ok": False, "reason": "save panel does not have keyboard focus; refusing to send Cmd+Shift+G"}
-    keys.press("cmd+shift+g", None); time.sleep(0.8)
-    sheet = next((c for c in ax.children(panel) if ax.role(c) == "AXSheet"), None)
-    field = focused_field_in(panel)
-    if field is None:
-        keys.press("escape", None)
-        return {"ok": False, "reason": "Go To Folder field never took focus; refusing to type the path"}
-    if not ax.set_value(field, directory) or str(ax.value(field) or "") != directory:
-        keys.type_keys(directory, None); time.sleep(0.5)           # only reached with focus proven above
-    typed = str(ax.value(field) or "")
-    keys.press("return", None); time.sleep(settle)
-    where = str(ax.value(find_by_id(panel, "where popup")) or "")
-    ok = where != "" and (where == os.path.basename(directory.rstrip("/")) or typed == directory)
-    return {"ok": ok, "where": where, "typed": typed, "sheet_seen": sheet is not None}
+    """Verify the actual Go To Folder field before posting Return to the XPC panel."""
+    directory = os.path.abspath(os.path.expanduser(directory))
+    if not os.path.isdir(directory) or not panel_active(panel,pid):
+        return {"ok": False, "reason": "Destination or save panel unavailable"}
+    def sheet():
+        return next((c for c in ax.children(panel) if ax.role(c)=="AXSheet" and ax.ident(c)=="GoToWindow"), None)
+    if sheet() is None:
+        if focused_field_in(panel) is None:
+            from . import screen, mouse
+            tf=find_by_id(panel,SAVE_NAME)
+            box=screen.element_rect(tf) if tf is not None else None
+            if box and panel_active(panel,pid):
+                mouse.click(box[0]+box[2]/2,box[1]+box[3]/2)
+                time.sleep(.25)
+        if focused_field_in(panel) is None or not panel_active(panel,pid):
+            return {"ok":False,"reason":"Save panel has no focused field"}
+        keys.press("cmd+shift+g")
+    go=wait_for(sheet,2)
+    if go is None or not panel_active(panel,pid):
+        return {"ok":False,"reason":"Go To Folder sheet unavailable"}
+    field=find_by_id(go,GOTO_FIELD)
+    def ready():
+        el=focused_field_in(panel)
+        return el is not None and ax.ident(el)==GOTO_FIELD and el==field
+    if field is None or not wait_for(ready,1):
+        return {"ok":False,"reason":"Check Go To Folder focus"}
+    if not ax.set_value(field,directory) or str(ax.value(field))!=directory:
+        return {"ok":False,"reason":"Folder text mismatch"}
+    time.sleep(.22)
+    if not panel_active(panel,pid) or not ready() or str(ax.value(field))!=directory:
+        return {"ok":False,"reason":"Folder field changed"}
+    keys.press("return")
+    def arrived():
+        return sheet() is None and str(ax.value(find_by_id(panel,"where popup"))) == os.path.basename(directory)
+    ok=bool(wait_for(arrived,max(2.5,settle)))
+    return {"ok":ok,"where":str(ax.value(find_by_id(panel,"where popup"))),"typed":directory}
 
 
 def set_filename(panel, name: str, pid: int | None = None) -> dict:
@@ -173,11 +197,11 @@ def set_filename(panel, name: str, pid: int | None = None) -> dict:
         if after == name:
             return {"ok": True, "before": before, "after": after, "how": "set_value"}
     field = focused_field_in(panel)
-    if field is None:
+    if field is None or ax.ident(field)!=SAVE_NAME:
         return {"ok": False, "before": before, "after": str(ax.value(tf) or ""),
                 "reason": "name field does not have keyboard focus; refusing to type"}
     keys.press("cmd+a", None); time.sleep(0.1)
-    keys.type_keys(name, None); time.sleep(0.3)                    # only reached with focus proven above
+    keys.type_text(name, None); time.sleep(0.3)                    # only reached with focus proven above
     after = str(ax.value(tf) or "")
     return {"ok": after == name, "before": before, "after": after, "how": "typed"}
 
@@ -274,6 +298,8 @@ def set_segments(group, values: list[int], pid: int) -> dict:
     """Click the field, then type the numbers separated by spaces (the same trick Go To Position needs)."""
     from . import mouse, screen
     before = segment_values(group)
+    if before==values:
+        return {"ok":True,"before":before,"after":before,"how":"unchanged"}
     r = screen.element_rect(group)
     if r is None:
         return {"ok": False, "reason": "no rect", "before": before}
@@ -322,3 +348,40 @@ def popup_for_label(win, label: str, max_depth: int = 6):
 def labels_ending(win, suffix: str = ":", max_depth: int = 6) -> list[str]:
     return [str(ax.value(e)) for e in ax.find_all(win, lambda e: ax.role(e) == "AXStaticText", max_depth=max_depth, limit=60)
             if str(ax.value(e) or "").endswith(suffix)]
+
+
+def blockers(root):
+    """Nonmodal helper windows are common in Logic. Only real dialogs block commands."""
+    return [w for w in ax.windows(root) if ax.attr(w,"AXModal") or ax.attr(w,"AXSheets")
+            or ax.attr(w,"AXSubrole") in ("AXSystemDialog","AXSheet")
+            or ax.desc(w)=="alert" or str(ax.title(w) or "").startswith(("Bounce “","Save As","Open File"))]
+
+
+def cancel_export(root):
+    for w in blockers(root):
+        if str(ax.title(w)).startswith("Bounce"):
+            cancel=button(w,"Cancel")
+            if cancel is not None:
+                ax.press(cancel)
+            return
+
+
+def prepare_save(panel,pid,directory,name):
+    """Wait for the actual name and location controls to settle before confirming."""
+    directory=os.path.abspath(directory)
+    root=ax.app(pid)
+    if not panel_active(panel,pid):
+        return {"ok":False,"reason":"Save panel lost focus"}
+    result=set_directory(panel,pid,directory)
+    if not result["ok"]:
+        return {"ok":False,"directory":result}
+    for _ in range(2):
+        if not panel_active(panel,pid):
+            return {"ok":False,"reason":"Save panel changed"}
+        report=set_filename(panel,name,pid)
+        time.sleep(.4)
+        where=str(ax.value(find_by_id(panel,"where popup")) or "")
+        actual=str(ax.value(find_by_id(panel,SAVE_NAME)) or "")
+        if actual==name and where==os.path.basename(directory) and panel_active(panel,pid):
+            return {"ok":True,"directory":result,"name":actual}
+    return {"ok":False,"directory":result,"filename":report,"actual":actual}

@@ -760,10 +760,10 @@ def logic_export(
         return ok("dialogs", f"dismissed {acted}" if acted else "nothing to dismiss", {"windows": ax_logic.window_titles(root)})
 
     if action == "options":
-        if dialogs.other_windows(root):
+        if dialogs.blockers(root):
             return fail("export", "another dialog is already open", {"windows": ax_logic.window_titles(root)})
         with _front():
-            dlg = export.open_bounce(root)
+            dlg = export.open_bounce(root,pid=a.pid)
             if dlg is None:
                 return fail("menu", "Bounce dialog did not open")
             try:
@@ -784,7 +784,7 @@ def logic_export(
                 out["requires"] = export._requires_text(dlg)
                 return ok("bounce", "read bounce dialog settings", out)
             finally:
-                dialogs.cancel_all(root)
+                dialogs.cancel_export(root)
 
     if not directory:
         return fail("export", "need directory")

@@ -85,5 +85,5 @@ def test_open_guard(song, monkeypatch):
         mf.open_midi(song)
     assert not calls
     monkeypatch.setattr(ax, "windows", lambda root: [])
-    assert mf.open_midi(song)["state"] == "open_unconfirmed"
+    assert mf.open_midi(song,wait_seconds=0)["state"] == "open_unconfirmed"
     assert calls == [["/usr/bin/open", "-g", "-b", "test", song]]

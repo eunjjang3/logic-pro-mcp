@@ -66,7 +66,10 @@ def _requires_text(dlg) -> str | None:
     return None
 
 
-def open_bounce(root, timeout: float = 4.0):
+def open_bounce(root, timeout: float = 4.0, pid=None):
+    if pid and not dialogs.blockers(root) and ax.attr(root,"AXFrontmost")==1 and ax.attr(root,"AXFocusedWindow")==ax_logic.main_window(root):
+        keys.press("cmd+b",pid)
+        return dialogs.wait_for(lambda: next((x for x in dialogs.other_windows(root) if str(ax.title(x) or "").startswith("Bounce") and dialogs.button(x,"OK") is not None), None),timeout)
     if not ax_logic.press_menu_item(root, "File", "Bounce", "~^Project or Section"):
         return None
     return dialogs.wait_for(lambda: next((x for x in dialogs.other_windows(root) if str(ax.title(x) or "").startswith("Bounce")), None), timeout)
@@ -110,11 +113,13 @@ def bounce(
             expect.append(p)
     pre = {p: (os.path.getmtime(p) if os.path.exists(p) else None) for p in expect}
 
-    if dialogs.other_windows(root):
+    if any(os.path.lexists(p) for p in expect):
+        return fail('bounce','Output exists. Choose a fresh name')
+    if dialogs.blockers(root):
         return fail("bounce", "another dialog is already open", {"windows": ax_logic.window_titles(root)})
 
     ax_logic.raise_app(root, ax_logic.main_window(root), pid); time.sleep(0.3)
-    dlg = open_bounce(root)
+    dlg = open_bounce(root,pid=pid)
     if dlg is None:
         return fail("menu", "Bounce dialog did not open")
 
@@ -139,7 +144,7 @@ def bounce(
 
         # per-format options live behind that format's row
         uncompressed_key = next((k for k, l in wanted if l == "Uncompressed"), None)
-        want = {"Uncompressed": {"File Type:": FILE_TYPE.get(uncompressed_key), "Sample Rate:": sample_rate, "Bit Depth:": bit_depth}}
+        want = {"Uncompressed": {"File Type:": FILE_TYPE.get(uncompressed_key), "Sample Rate:": sample_rate, "Bit Depth:": bit_depth,"Format:":"Interleaved" if uncompressed_key=="wav" else None}}
         for lbl in labels:
             opts = {k: v for k, v in want.get(lbl, {}).items() if v}
             if not opts:
@@ -154,55 +159,46 @@ def bounce(
                 steps[label] = dialogs.set_popup(dialogs.popup_for_label(dlg, label), val, pid)
         if include_tail is not None:
             cb = dialogs.find_by_id(dlg, ID_TAIL)
-            if cb is not None:
+            if cb is None:
+                steps["include_tail"]={"ok":False,"reason":"Missing tail switch"}
+            else:
                 steps["include_tail"] = ax_logic.set_checkbox(cb, include_tail)
 
         steps["requires"] = _requires_text(dlg)
         bad = [k for k, v in steps.items() if isinstance(v, dict) and not v.get("ok")]
         if bad:
-            dialogs.cancel_all(root)
+            dialogs.cancel_export(root)
             return fail("bounce", f"could not set: {bad}", {"steps": steps})
 
         okb = dialogs.button(dlg, "OK", max_depth=3)
         if okb is None or not ax.press(okb):
-            dialogs.cancel_all(root)
+            dialogs.cancel_export(root)
             return fail("bounce", "OK button not pressable")
 
         panel = dialogs.save_panel(root)
         if panel is None:
-            dialogs.cancel_all(root)
+            dialogs.cancel_export(root)
             return fail("bounce", "save panel did not appear", {"windows": ax_logic.window_titles(root)})
 
-        ax_logic.raise_app(root, ax_logic.main_window(root), pid); time.sleep(0.5)
-        steps["directory"] = dialogs.set_directory(panel, pid, directory)
-        if not steps["directory"]["ok"]:
-            # Never bounce into whatever folder the panel happened to open in. Measured: a refused
-            # directory step let the render target an old scratch folder and stall on a Replace? sheet.
-            dialogs.cancel_all(root)
-            return fail("bounce", "could not set the destination folder", {"steps": steps})
-        steps["filename"] = dialogs.set_filename(panel, stem, pid)
-        if not steps["filename"]["ok"]:
-            dialogs.cancel_all(root)
-            return fail("bounce", "could not set filename", {"steps": steps})
-
+        steps["save"]=dialogs.prepare_save(panel,pid,directory,stem)
+        if not steps["save"]["ok"] or any(os.path.lexists(p) for p in expect):
+            return fail("bounce","Destination not verified",{"steps":steps})
         if not dialogs.confirm_save(panel, app_name):
-            dialogs.cancel_all(root)
+            dialogs.cancel_export(root)
             return fail("bounce", "Bounce button not pressable")
     except Exception as e:  # never leave a modal dialog on screen
-        dialogs.cancel_all(root)
+        dialogs.cancel_export(root)
         return fail("bounce", f"{type(e).__name__}: {e}", {"steps": steps})
 
     # an alert can appear here (existing file, missing folder, region overlap)
-    a = dialogs.answer_alert(root, choice="Replace", timeout=1.5)
-    if a and not a["pressed"]:
-        dialogs.cancel_all(root)
-        return fail("bounce", f"unexpected alert: {a['text']}", {"buttons": a["buttons"]})
-    if a:
-        steps["alert"] = a
+    alert=dialogs.wait_for(lambda:dialogs.alert(root),1.5)
+    if alert is not None:
+        return unsure("bounce","Review Logic alert",dialogs.alert_text(alert))
 
     # wait for every expected file to appear and stop growing
     deadline = time.time() + timeout
     stable: dict = {}
+    done=False
     while time.time() < deadline:
         done = True
         for p in expect:
@@ -218,7 +214,7 @@ def bounce(
     produced = [{"path": p, "bytes": os.path.getsize(p)} for p in expect if os.path.exists(p) and os.path.getmtime(p) != pre[p]]
     leftover = ax_logic.window_titles(root)
     detail = {"files": produced, "expected": expect, "steps": steps, "windows": leftover}
-    if len(produced) == len(expect):
+    if done and len(produced) == len(expect):
         return ok("bounce", f"bounced {len(produced)} file(s) to {directory}", detail)
     if produced:
         return unsure("bounce", f"{len(produced)} of {len(expect)} files appeared", detail)

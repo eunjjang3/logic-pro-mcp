@@ -45,6 +45,7 @@ def studio_project(
     action: Literal[
         "save",
         "save_as",
+        "close",
         "undo",
         "redo",
         "create_audio",
@@ -69,7 +70,11 @@ def studio_project(
 ) -> dict:
     """Foreground only after explicit approval. Track edits require a uniquely selected index and name.
     Save As takes a fresh absolute .logicx path. Bounce/stems use a new directory (output), WAV basename new_name.
-    analyse measures an existing audio file offline. reanalyse presses Stereo Out Reanalyze."""
+    close requests closing a saved project, never answers a save prompt. analyse measures an existing audio file offline. reanalyse presses Stereo Out Reanalyze."""
+    if action == "close":
+        from .workflow import close_project
+
+        return close_project(project_title)
     if action == "analyse":
         if not output or not Path(output).is_file():
             raise ValueError("Provide an audio file")
@@ -108,7 +113,10 @@ def studio_project(
             raise ValueError("Use a valid bar range")
         if action == "stems" and start_bar is not None:
             raise ValueError("Stems use Logic's export range")
-        Path(output).mkdir()
+        folder = Path(output)
+        if folder.is_symlink() or (folder.exists() and any(folder.iterdir())):
+            raise ValueError("Use an empty output directory")
+        folder.mkdir(exist_ok=True)
         return server.logic_export(
             action,
             directory=output,
@@ -116,6 +124,11 @@ def studio_project(
             formats=["wav"],
             start_bar=start_bar,
             end_bar=end_bar,
+            sample_rate="48 kHz",
+            bit_depth="24-bit",
+            mode="Automatic",
+            normalize="Off",
+            include_tail=True,
             timeout=1800,
         )
     if action.startswith("create_"):
@@ -137,30 +150,38 @@ def studio_project(
         panel = dialogs.save_panel(root)
         if panel is None or ax.attr(root, "AXFrontmost") != 1:
             return unsure("save", "Inspect Save As panel")
-        if (
-            not dialogs.set_directory(panel, pid, str(path.parent))["ok"]
-            or not dialogs.set_filename(panel, path.stem, pid)["ok"]
-        ):
-            return unsure("save", "Check destination in panel")
+        package = ax.find(panel, role_="AXRadioButton", title_="Package", max_depth=8)
+        if package is not None and not ax.value(package):
+            ax.press(package)
+            time.sleep(0.3)
+            if not ax.value(package):
+                return unsure("save", "Choose Package")
+        report = dialogs.prepare_save(panel, pid, path.parent, path.stem)
+        if not report["ok"]:
+            return unsure("save", "Check destination in panel", report)
         if (
             path.exists()
             or ax.attr(root, "AXFrontmost") != 1
             or not dialogs.confirm_save(panel)
         ):
             return unsure("save", "Check Save As before retry")
-        from urllib.parse import unquote, urlsplit
+        from .workflow import document, project_data
 
         def saved():
-            url = urlsplit(str(ax.attr(win, "AXDocument")))
+            wins = [
+                x for x in ax.windows(root) if str(ax.title(x)).endswith("- Tracks")
+            ]
             return (
-                url.scheme == "file"
-                and Path(unquote(url.path)).resolve() == path.resolve()
-                and path.exists()
+                len(wins) == 1
+                and document(wins[0]) == path.resolve()
+                and project_data(path)
             )
 
+        verified = dialogs.wait_for(saved, 12)
         return {
-            "state": "confirmed" if dialogs.wait_for(saved, 8) else "uncertain",
+            "state": "confirmed" if verified else "uncertain",
             "path": str(path),
+            "project_title": str(ax.title(logic.main_window(root))),
         }
     return server.logic_project(action)
 
@@ -300,7 +321,7 @@ def studio_region(
         if screen.topmost_owner_pid(x, y) != pid:
             raise ValueError("Uncover the region")
         context(project_title, foreground_approved)
-        mouse.click(x, y, pid=pid)
+        mouse.click(x, y)
     elif not expected_selection:
         raise ValueError("Confirm selection and editor focus before acting")
     elif action in (
@@ -475,6 +496,17 @@ def studio_channel(
             on=bool(on),
             enable_band=False,
         )
+    if action == "slots":
+        from .workflow import select
+
+        select(win, track, name)
+        inspector_button = logic.bar_control(win, "inspector")
+        if (
+            inspector_button is not None
+            and logic._truthy(ax.value(inspector_button)) is False
+        ):
+            ax.press(inspector_button)
+            time.sleep(0.35)
     selected(win, track, name)
     if action == "insert":
         if not plugin or not plugin.strip():
