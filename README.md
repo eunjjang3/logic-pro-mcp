@@ -2,7 +2,7 @@
 
 Control Logic Pro on a Mac while you work in another app. Both `logic-pro-mcp` and
 `logic-mcp` start the **background server** by default. Background tools use macOS Accessibility (AX). The separate `studio_*` UI tools
-require explicit user approval for foreground control and Logic already in front.
+require explicit user approval for foreground control. The renderer can activate Logic from idle.
 They can post keyboard and mouse events, change the clipboard and open dialogs.
 Never use them as an automatic fallback.
 
@@ -29,10 +29,17 @@ The registration uses the existing name `logic-pro`. Check that the command poin
 to the installed executable with no arguments. Reconnect the MCP client or open a
 fresh session if it still lists the old tools. Restart the client if necessary.
 
+## Native Logic MIDI rendering
+
+The default launcher includes [a single-part MIDI rendering workflow](docs/midi-render.md).
+After foreground approval, `studio_render_midi` can activate Logic from idle, apply a Library patch,
+route a region, save a new project and bounce a WAV. `studio_patch`, `studio_route_region`
+and `verify_render` are also available separately. Check `background_snapshot` for idle and dialog states.
+
 ## MIDI files and WAV
 
 Both modes accept local Standard MIDI files (type 0 or 1, PPQ). No Logic window
-is needed for the first three calls. Choose fresh output paths.
+is needed for the first three calls. Choose fresh output paths. See the [native workflow](docs/midi-render.md) for rendering through Logic.
 
 1. `inspect_midi(path="/tmp/song.mid", track=1)` lists tracks and pages through notes. Track and note indexes start at zero.
 2. `edit_midi(path="/tmp/song.mid", output="/tmp/take.mid", track=1, transpose=2, velocity_scale=0.9, tempo_scale=1.1, pitches={"0": 60})` edits a copy. Tempo scales the whole map. Explicit pitches override transposition. Transpose skips drum channel 10 by default. Note pairing uses FIFO per track, channel and key.

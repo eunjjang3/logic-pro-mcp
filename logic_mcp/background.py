@@ -13,7 +13,7 @@ mcp = MCPServer(
     "logic-background",
     instructions=(
         "File-only inspect_midi, edit_midi and bounce_midi work without Logic. Read background_snapshot before editing an open project. Use the returned project title and starting values. "
-        "Keep Logic in the background for background tools. studio_* UI actions require explicit user approval and Logic already in front. If unavailable or uncertain, report it and do not "
+        "Keep Logic in the background for background tools. studio_* UI actions require explicit foreground approval. studio_render_midi can activate Logic from idle. Other studio UI tools expect Logic already in front. If unavailable or uncertain, report it and do not "
         "fall back to foreground input. Ask before switching to full control."
     ),
 )
@@ -61,9 +61,13 @@ def master(root):
 
 @mcp.tool()
 def background_snapshot() -> dict:
-    """Read the single open Tracks window, including visible regions and an open Stereo Out assistant."""
+    """Report idle, blocked or ready status, plus visible tracks, regions and Mastering Assistant when ready."""
+    from .workflow import windows
+    status=windows()
+    if status["state"]!="ready":
+        return dict(project=None,transport=None,tracks=[],regions=[],mastering=None,**status)
     root, win = project()
-    return dict(project=str(ax.title(win)), transport=studio.snapshot(win),
+    return dict(**status,project=str(ax.title(win)), transport=studio.snapshot(win),
                 tracks=logic.list_tracks(win), regions=logic.list_regions(win), mastering=master(root))
 
 
@@ -190,6 +194,8 @@ def arrangement_marker(project_title: str, create: bool = False) -> dict:
 from . import studio, editor
 studio.register(mcp)
 editor.register(mcp)
+from . import workflow
+workflow.register(mcp)
 from . import background_controls
 background_controls.register(mcp)
 

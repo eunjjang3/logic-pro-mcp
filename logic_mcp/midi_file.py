@@ -220,13 +220,17 @@ def bounce_midi(path: str, output: str, tail_seconds: float = 2) -> dict:
     )
 
 
-def open_midi(path: str) -> dict:
-    """Request a new Logic document via open -g with no open windows. Logic may prompt or take
+def open_midi(
+    path: str, wait_seconds: float = 12, foreground_approved: bool = False
+) -> dict:
+    """Open a MIDI in a new document with no open windows. Default open -g. Only foreground_approved=True permits activation. Logic may prompt or take
     focus. Never inserts into an existing project. Verify import with the Tracks window or background_snapshot in background mode.
     """
     from . import target
     from .channels import ax
 
+    if not 0 <= wait_seconds <= 45:
+        raise ValueError("Use 0..45 seconds")
     source, _ = load(path)
     app = target.find()
     running = target._running_via_ps()
@@ -236,16 +240,26 @@ def open_midi(path: str) -> dict:
         root = ax.app(running[0].pid)
         if (
             running[0].bundle_id != app.bundle_id
-            or ax.attr(root, "AXFrontmost") != 0
+            or (not foreground_approved and ax.attr(root, "AXFrontmost") != 0)
             or ax.attr(root, ax.A_WINDOWS) is None
             or ax.windows(root)
         ):
             raise ValueError("Close Logic documents and keep Logic in the background")
     subprocess.run(
-        ["/usr/bin/open", "-g", "-b", app.bundle_id, str(source)],
+        [
+            "/usr/bin/open",
+            *([] if foreground_approved else ["-g"]),
+            "-b",
+            app.bundle_id,
+            str(source),
+        ],
         check=True,
         timeout=10,
     )
+    if wait_seconds:
+        from .workflow import check_open
+
+        return {"path": str(source), **check_open(source, wait_seconds)}
     return dict(
         path=str(source),
         state="open_unconfirmed",

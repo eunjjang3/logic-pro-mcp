@@ -178,7 +178,8 @@ def test_new_export_location_and_reuse(monkeypatch, tmp_path):
         export.call_args.kwargs["start_bar"] == 2
         and export.call_args.kwargs["end_bar"] == 10
     )
-    with pytest.raises(FileExistsError):
+    (location/"existing.wav").touch()
+    with pytest.raises(ValueError):
         editor.studio_project("Song", "stems", True, output=str(location))
     export.assert_called_once()
 
